@@ -167,14 +167,24 @@ async fn dispatch(command: Value, shared: &Shared, worker: &Worker) -> Value {
         .await
         .unwrap_or_else(|_| protocol::error("local_worker_lost"));
     }
-    if matches!(command["op"].as_str(), Some("job.get" | "job.list")) {
+    if matches!(
+        command["op"].as_str(),
+        Some("job.get" | "job.list" | "studio.get" | "studio.list")
+    ) {
         if shared.lock().unwrap().stopping {
             return protocol::error("engine_stopping");
         }
         return tokio::task::spawn_blocking(move || {
-            match crate::storage::Store::default_root()
-                .and_then(|root| crate::generation::read_query(&root, &command))
-            {
+            match crate::storage::Store::default_root().and_then(|root| {
+                if command["op"].as_str().unwrap().starts_with("studio.") {
+                    crate::studio::read(
+                        &crate::storage::catalog_connection(&root, false)?,
+                        &command,
+                    )
+                } else {
+                    crate::generation::read_query(&root, &command)
+                }
+            }) {
                 Ok(data) => protocol::success(data),
                 Err(error) => protocol::error(error.0),
             }

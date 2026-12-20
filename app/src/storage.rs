@@ -153,6 +153,7 @@ impl Store {
         crate::audio::migrate(&mut catalog)?;
         crate::audio_queue::migrate(&mut catalog)?;
         crate::review::migrate(&mut catalog)?;
+        crate::studio::init(&catalog)?;
         Ok(Self { root, catalog })
     }
     pub fn default_root() -> Result<PathBuf> {
@@ -201,6 +202,9 @@ impl Store {
             return Err(Error("invalid_project_marker"));
         }
         let db = database(&root.join("project.sqlite3"), SCHEMA, false, 1)?;
+        db.execute_batch("CREATE TABLE IF NOT EXISTS asset_selection(
+          asset_id TEXT PRIMARY KEY,version_id TEXT NOT NULL,chosen_by TEXT NOT NULL,reason TEXT NOT NULL,
+          revision INTEGER NOT NULL, FOREIGN KEY(asset_id,version_id) REFERENCES versions(asset_id,id));")?;
         Ok((root, db))
     }
     fn create(&mut self, c: &Value) -> Result<Value> {
@@ -265,6 +269,9 @@ impl Store {
     }
     fn dispatch(&mut self, c: &Value) -> Result<Value> {
         let op = text(c, "op");
+        if op.starts_with("studio.") {
+            return crate::studio::command(self, c);
+        }
         if op.starts_with("review.") || op == "asset.history" {
             return crate::review::command(self, c);
         }
@@ -289,10 +296,12 @@ impl Store {
                 let name:String=self.catalog.query_row("SELECT name FROM projects WHERE id=?1",[text(c,"project_id")],|r|r.get(0))?;
                 Ok(json!({"project_id":c["project_id"],"name":name,"schema_version":1}))
             },
-            "asset.import"=>{
+            "asset.selected.get"=>crate::studio::selected(&root,&db,c),
+            "asset.selected.set"=>crate::studio::select(&root,&db,c,"user_or_client","",None),
+            "asset.import"|"asset.candidate"=>{
                 if self.catalog.query_row("SELECT EXISTS(SELECT 1 FROM audio_operations WHERE project_id=?1 AND asset_id=?2 AND version_id=?3 AND kind='audio.edit')",params![text(c,"project_id"),text(c,"asset_id"),text(c,"version_id")],|r|r.get::<_,bool>(0))?{return Err(Error("audio_target_reserved"));}
                 if self.catalog.query_row("SELECT EXISTS(SELECT 1 FROM generation_jobs WHERE project_id=?1 AND asset_id=?2 AND version_id=?3)",params![text(c,"project_id"),text(c,"asset_id"),text(c,"version_id")],|r|r.get::<_,bool>(0))?{return Err(Error("generation_target_reserved"));}
-                import(&root,&mut db,c)
+                if op=="asset.candidate" {import_generated(&root,&mut db,c)} else {import(&root,&mut db,c)}
             },
             "asset.list"=>list(&db,"SELECT id,name,kind FROM assets WHERE id>?1 AND instr(lower(name),lower(?2))>0 AND (?4='' OR kind=?4) ORDER BY id LIMIT ?3",c,&[text(c,"kind")],&["asset_id","name","kind"]),
             "asset.versions"=>list(&db,"SELECT id,parent_id,role,state,sha256,bytes,extension,source_note FROM versions WHERE id>?1 AND ?2='' AND asset_id=?4 ORDER BY id LIMIT ?3",c,&[text(c,"asset_id")],&["version_id","parent_version_id","role","state","sha256","bytes","extension","source_note"]),
@@ -308,7 +317,13 @@ impl Store {
     }
 }
 
-fn list(db: &Connection, sql: &str, c: &Value, extra: &[&str], names: &[&str]) -> Result<Value> {
+pub(crate) fn list(
+    db: &Connection,
+    sql: &str,
+    c: &Value,
+    extra: &[&str],
+    names: &[&str],
+) -> Result<Value> {
     let limit = c["limit"].as_i64().unwrap_or(10);
     let mut statement = db.prepare(sql)?;
     let after = text(c, "after");
@@ -543,7 +558,8 @@ fn import_role(root: &Path, db: &mut Connection, c: &Value, generated: bool) -> 
     let role;
     if let Some((state, old_sha, old_role, old_ext)) = existing {
         let metadata:(String,String,Option<String>,String)=db.query_row("SELECT a.name,a.kind,v.parent_id,v.source_note FROM assets a JOIN versions v ON a.id=v.asset_id WHERE a.id=?1 AND v.id=?2",params![asset,version],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)))?;
-        if old_sha != sha
+        if (generated && old_role != "candidate")
+            || old_sha != sha
             || old_ext != extension
             || metadata.0 != text(c, "name")
             || metadata.1 != text(c, "kind")
@@ -570,10 +586,19 @@ fn import_role(root: &Path, db: &mut Connection, c: &Value, generated: bool) -> 
             if name != text(c, "name") || kind != text(c, "kind") {
                 return Err(Error("asset_id_conflict"));
             }
-            let parent = parent.ok_or(Error("candidate_parent_required"))?;
-            let ready:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM versions WHERE asset_id=?1 AND id=?2 AND state='ready')",params![asset,parent],|r|r.get(0))?;
-            if !ready {
-                return Err(Error("parent_version_not_ready"));
+            if !generated
+                || parent.is_some()
+                || tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM versions WHERE asset_id=?1 AND role='original')",
+                    [asset],
+                    |r| r.get::<_, bool>(0),
+                )?
+            {
+                let parent = parent.ok_or(Error("candidate_parent_required"))?;
+                let ready:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM versions WHERE asset_id=?1 AND id=?2 AND state='ready')",params![asset,parent],|r|r.get(0))?;
+                if !ready {
+                    return Err(Error("parent_version_not_ready"));
+                }
             }
             role = "candidate".to_string();
         } else {
@@ -675,7 +700,7 @@ fn finish(root: &Path, db: &mut Connection, asset: &str, version: &str) -> Resul
     Ok(())
 }
 
-fn file_info(root: &Path, db: &Connection, asset: &str, version: &str) -> Result<Value> {
+pub(crate) fn file_info(root: &Path, db: &Connection, asset: &str, version: &str) -> Result<Value> {
     let row: Option<(String, String, String, String, u64)> = db
         .query_row(
             "SELECT state,role,extension,sha256,bytes FROM versions WHERE asset_id=?1 AND id=?2",

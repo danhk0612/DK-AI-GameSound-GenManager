@@ -33,12 +33,14 @@ impl Session {
         let id = id.unwrap();
         let result = match method {
             "initialize" if !self.negotiated => {
-                if message["params"]["protocolVersion"] != VERSION {
-                    return Some(error(id, -32602, "Only protocol 2025-11-25 is supported"));
-                }
+                let Some(version @ (VERSION | "2025-06-18")) =
+                    message["params"]["protocolVersion"].as_str()
+                else {
+                    return Some(error(id, -32602, "Expected MCP 2025-06-18 or 2025-11-25"));
+                };
                 self.negotiated = true;
-                json!({"protocolVersion":VERSION,"capabilities":{"tools":{}},
-                    "serverInfo":{"name":"dk-gamesound","version":env!("CARGO_PKG_VERSION")}})
+                json!({"protocolVersion":version,"capabilities":{"tools":{}},
+                    "serverInfo":{"name":"dk-gamesound","title":"DK AI GameSound GenManager","version":env!("CARGO_PKG_VERSION")}})
             }
             "ping" => json!({}),
             "tools/list" if self.ready => {
@@ -89,6 +91,8 @@ mod tests {
         crate::runtime().unwrap().block_on(async {
             let mut session = Session::default();
             let request = |method: &str, params: Value| json!({"jsonrpc":"2.0","id":1,"method":method,"params":params});
+            let mut codex=Session::default();
+            assert_eq!(codex.handle(request("initialize",json!({"protocolVersion":"2025-06-18"}))).await.unwrap()["result"]["protocolVersion"],"2025-06-18");
             assert_eq!(session.handle(request("tools/list",json!({}))).await.unwrap()["error"]["code"],-32002);
             assert_eq!(session.handle(request("initialize",json!({"protocolVersion":"unknown"}))).await.unwrap()["error"]["code"],-32602);
             assert_eq!(session.handle(request("initialize",json!({"protocolVersion":VERSION}))).await.unwrap()["result"]["protocolVersion"],VERSION);

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { invoke } from '@tauri-apps/api/core';
 import './style.css';
+import {Studio,Connections,request} from './Studio';
 
 type Item = Record<string, string | number | null>;
 type Page = { items: Item[]; next_after: string | null };
@@ -9,7 +10,7 @@ type Reply = { ok: boolean; data?: unknown; error?: { code: string } };
 type Review = {project_id: string; review_id: string; state: string; snapshot: {candidate: {asset_id: string; version_id: string; sha256: string}; summary: string}};
 const empty: Page = { items: [], next_after: null };
 
-const screens = ['라이브러리', '검토 기록', '연결 설정'] as const;
+const screens = ['라이브러리', '제작', '검토 기록', '연결 설정'] as const;
 
 function App() {
   const [screen, setScreen] = useState<typeof screens[number]>('라이브러리');
@@ -25,6 +26,7 @@ function App() {
   const [asset, setAsset] = useState('');
   const [versions, setVersions] = useState<Page>(empty);
   const [version, setVersion] = useState('');
+  const [chosen,setChosen]=useState<{version_id?:string;reason?:string;path?:string}>({});
   const [audio, setAudio] = useState('');
   const [details, setDetails] = useState('');
   const [account, setAccount] = useState('');
@@ -70,8 +72,9 @@ function App() {
   }
   async function loadVersions(id: string, after = '') {
     await run(async () => {
-      setHistory(empty); setAsset(id); setVersion(''); setAudio(''); setVersions(empty); setWaveform([]); setMeasurement('');
+      setHistory(empty); setChosen({}); setAsset(id); setVersion(''); setAudio(''); setVersions(empty); setWaveform([]); setMeasurement('');
       const page = await query('asset.versions', { project_id: project, asset_id: id, after }) as Page;
+      setChosen(await query('asset.selected.get',{project_id:project,asset_id:id}) as typeof chosen);
       setVersions(page); setMessage('ready 버전을 선택해 불러온 뒤 재생하세요.');
     });
   }
@@ -109,10 +112,10 @@ function App() {
       }
     });
   }
-  return <div className="shell"><aside><div className="brand"><span aria-hidden="true">♫</span> DK GameSound</div>
+  return <div className="shell"><aside><div className="brand"><span aria-hidden="true">♫</span> DK AI GameSound GenManager</div>
     <nav aria-label="작업 화면">{screens.map((name, index) => <button key={name} disabled={busy}
       aria-current={screen === name ? 'page' : undefined} onClick={() => setScreen(name)}>
-      <span aria-hidden="true">{['▤', '☷', '⚙'][index]}</span>{name}</button>)}</nav></aside>
+      <span aria-hidden="true">{['▤', '♫', '☷', '⚙'][index]}</span>{name}</button>)}</nav></aside>
     <main>
     <header><h1>{screen}</h1><button disabled={busy} onClick={() => run(async () => {
       const reply = await invoke<Reply>('sound_status');
@@ -120,6 +123,7 @@ function App() {
       setMessage(reply.ok ? '엔진에 연결했습니다.' : reply.error?.code ?? '연결 실패');
     })}>엔진 상태</button></header>
 
+    {screen==='연결 설정'&&<Connections busy={busy} run={run} message={setMessage}/>}
     <section hidden={screen !== '연결 설정'} aria-label="ElevenLabs 연결">
       <h2>ElevenLabs 연결</h2>
       <label>계정 ID <input disabled={busy} value={account} onChange={e => setAccount(e.target.value)} autoComplete="off" /></label>
@@ -132,7 +136,7 @@ function App() {
         try {
           const reply = await invoke<Reply>('save_connection', { accountId: account, key, enabled, requestLimit: Number(calls || 0), creditLimit: Number(credits || 0) });
           if (!reply.ok) throw new Error(reply.error?.code ?? '저장 실패');
-          setMessage('Windows Credential Manager에 저장했습니다. 생성 작업은 CLI/MCP에서 제출하세요.');
+          setMessage('Windows Credential Manager에 저장했습니다. 제작 화면에서 작업을 요청하세요.');
         } finally { setKey(''); }
       })}>연결 설정 저장</button>
       <button disabled={busy || !account} onClick={() => run(async () => {
@@ -156,6 +160,7 @@ function App() {
           <button className="primary">프로젝트 만들기</button>
         </fieldset></form></details>
     </section>
+    <div hidden={screen!=='제작'}><Studio key={project} busy={busy} run={run} message={setMessage} project={project} open={id=>{setScreen('라이브러리');void loadVersions(id)}}/></div>
     <section hidden={screen !== '라이브러리'} aria-label="사운드">
       <h2>사운드 파일</h2>
       {project && <details key={project}><summary>원본 가져오기</summary>
@@ -174,8 +179,12 @@ function App() {
         <button disabled={busy || !project} onClick={() => loadAssets()}>파일 조회</button></div>
       <ul>{assets.items.map(row => <li key={String(row.asset_id)}><button disabled={busy} onClick={() => loadVersions(String(row.asset_id))}>{row.name} <small>{row.kind} / {row.asset_id}</small></button></li>)}</ul>
       <button disabled={busy || !assets.next_after} onClick={() => loadAssets(assets.next_after!)}>파일 다음 10개</button>
+      {asset && <div><p>대표 버전 · <strong>{chosen.version_id||'미선택'}</strong> {chosen.reason}</p>
+      {chosen.path&&<p className="note">{chosen.path}</p>}
+      <button disabled={busy||!version} onClick={()=>run(async()=>{setChosen(await request('asset.selected.set',{project_id:project,asset_id:asset,version_id:version}) as typeof chosen);setMessage('대표 버전을 변경했습니다.')})}>대표로 지정</button>
+      <button disabled={busy} onClick={()=>loadVersions(asset)}>버전 새로고침</button></div>}
       {asset && <div className="line"><label>{asset} 버전 <select disabled={busy} value={version} onChange={e => { setHistory(empty); setVersion(e.target.value); setAudio(''); setWaveform([]); setMeasurement(''); }}>
-        <option value="">선택</option>{versions.items.map(row => <option key={String(row.version_id)} value={String(row.version_id)} disabled={row.state !== 'ready'}>{row.version_id} · {row.role} · {row.state}</option>)}
+        <option value="">선택</option>{versions.items.map(row => <option key={String(row.version_id)} value={String(row.version_id)} disabled={row.state !== 'ready'}>{row.version_id} · {row.role} · {row.state} · {row.source_note}</option>)}
       </select></label><button disabled={busy || !versions.next_after} onClick={() => loadVersions(asset, versions.next_after!)}>버전 다음 10개</button>
         <button disabled={busy || !version} onClick={() => run(async () => {
           setAudio('');
@@ -189,6 +198,11 @@ function App() {
         const idKey = row.kind === 'review' ? 'review_id' : row.kind === 'generation' ? 'job_id' : 'operation_id';
         setDetails(JSON.stringify(await query(op, {project_id: project, [idKey]: row.id}), null, 2)); setMessage('이력 상세를 조회했습니다.');
       })}>상세</button></li>)}</ul>
+      {version&&<details><summary>기술 분석 및 편집</summary>
+        <button disabled={busy} onClick={()=>run(async()=>{const id='an-'+Date.now();await request('audio.submit',{action:'analyze',project_id:project,asset_id:asset,version_id:version,operation_id:id,waveform_bins:128,silence_db:-48,silence_min_ms:100,clip_level:0.99});setOperation(id);setTask(null);setMessage('분석을 요청했습니다. 작업 상태를 확인하세요.')})}>기술 분석 요청</button>
+        <form onSubmit={e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.currentTarget));void run(async()=>{const id='edit-'+Date.now();await request('audio.submit',{action:'edit',project_id:project,asset_id:asset,parent_version_id:version,version_id:id,operation_id:id,start_ms:Number(f.start),end_ms:Number(f.end),gain_db:Number(f.gain),fade_in_ms:0,fade_out_ms:0,output_format:'wav_pcm_s16le',sample_rate:44100,channels:2});setOperation(id);setTask(null);setMessage('새 편집 후보를 요청했습니다. 작업 상태를 확인하세요.')})}}>
+        <fieldset disabled={busy}><label>시작 ms<input type="number" name="start" defaultValue="0" min="0" required/></label><label>종료 ms<input type="number" name="end" min="1" required/></label><label>게인 dB<input type="number" name="gain" defaultValue="0" min="-60" max="24" required/></label><button>편집 후보 생성</button></fieldset></form>
+      </details>}
       {audio && <audio key={`${project}/${asset}/${version}`} controls src={audio} onError={() => setMessage('재생할 수 없는 형식이거나 파일입니다. 해당 코덱의 WebView2 지원을 확인하세요.')} />}
       {audio && <button disabled={busy} onClick={() => setComparison({source: audio, label: `${project} / ${asset} / ${version}`})}>비교용으로 보관</button>}
       {comparison && <div><p>비교 버전: {comparison.label}</p><audio controls src={comparison.source} /><button disabled={busy} onClick={() => setComparison(null)}>비교 닫기</button></div>}
@@ -247,7 +261,7 @@ function App() {
     </section>
     <p role="status" aria-live="polite">{message}</p>
     {details && <details><summary>상세 응답</summary><pre>{details}</pre></details>}
-    <p className="note">미리듣기는 파일당 16 MiB까지 지원합니다. 생성·편집·검사는 CLI/MCP에서 수행합니다. 게임 적용은 후속 단계입니다.</p>
+    <p className="note">미리듣기는 파일당 16 MiB까지 지원합니다. 게임 적용은 사용자나 연결된 AI가 담당합니다.</p>
   </main></div>;
 }
 createRoot(document.getElementById('root')!).render(<App />);

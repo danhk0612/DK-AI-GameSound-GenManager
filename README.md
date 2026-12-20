@@ -1,72 +1,82 @@
-# DK GameSound Manager
+# DK AI GameSound GenManager
 
-게임 개발 중 필요한 BGM·효과음·캐릭터 음성을 프로젝트별로 관리하는 Windows 프로그램입니다. AI가 필요한 소리를 목록으로 만들고 원본에서 후보를 제작하면, 사람은 같은 라이브러리에서 버전을 듣고 비교할 수 있습니다.
+게임 효과음, 환경음, BGM, 캐릭터 대사를 만들고 프로젝트별로 비교·관리하는 Windows 프로그램입니다. GUI에서 선택한 대표 버전을 Codex나 다른 AI가 CLI·MCP로 바로 조회할 수 있습니다.
 
-**[Windows x64 포터블 ZIP 다운로드](https://github.com/danhk0612/DK-Elevenlabs-GameSound-Manager/releases/download/v0.10.0/DK-GameSound-Manager-v0.10.0-windows-x64-MIT.zip)** · [릴리스 및 SHA-256](https://github.com/danhk0612/DK-Elevenlabs-GameSound-Manager/releases/tag/v0.10.0)
+**[Windows x64 포터블 ZIP 다운로드](https://github.com/danhk0612/DK-Elevenlabs-GameSound-Manager/releases/download/v0.11.0/DK-AI-GameSound-GenManager-v0.11.0-windows-x64.zip)** · [v0.11.0 릴리스와 SHA-256](https://github.com/danhk0612/DK-Elevenlabs-GameSound-Manager/releases/tag/v0.11.0)
 
-## 사람용 · 첫 음원 등록하기
+## API 키 없이 첫 효과음 만들기
 
-1. ZIP을 한 폴더에 모두 풀고 **dk-sound-gui.exe**를 실행합니다. Windows 11 x64가 대상이며 GUI에는 Microsoft Edge WebView2 Runtime이 필요합니다.
-2. **라이브러리 → 새 프로젝트**에서 이름, 프로젝트 ID(예: `game-a`), 미리 만든 로컬 작업공간 폴더를 지정합니다. 음원 작업공간은 프로그램을 압축 해제한 폴더 밖에 둡니다.
-3. **원본 가져오기**에서 음원의 전체 경로, 이름, 자산 ID, 종류(BGM·SFX·Voice), 출처를 입력합니다. 프로그램이 원본을 작업공간에 복사합니다. 로컬 파일 관리와 재생에는 API 키가 필요하지 않습니다.
-4. 파일과 버전을 선택하고 **선택 버전 불러오기**를 누른 뒤 재생합니다. 두 버전을 들으려면 첫 음원을 **비교용으로 보관**하고 다음 버전을 엽니다.
-5. AI가 제출한 음원은 **검토 기록**에서 찾습니다. 제출 당시 후보와 현재 파일의 일치 여부를 확인하고 재생할 수 있습니다. 이 버전에서 게임 파일로의 최종 적용은 사람이 직접 진행합니다.
+1. Windows 11 x64에서 ZIP 전체를 새 폴더에 풀고 **`dk-sound-gui.exe`**를 실행합니다. GUI에는 Microsoft Edge WebView2 Runtime이 필요합니다. 샘플만 들으려면 `Samples` 폴더의 WAV 파일을 엽니다.
+2. **라이브러리 → 새 프로젝트**에서 이름, 프로젝트 ID(예: `demo`), 프로그램 폴더 밖에 미리 만든 작업공간 폴더를 지정합니다.
+3. **제작 → 내장 합성**에서 자산 ID `sword-hit`, 표시 이름 ‘검격’, 소리 ‘타격’, 후보 수 3을 입력하고 **제작 요청**을 누릅니다.
+4. **라이브러리에서 비교**를 눌러 각 후보를 불러옵니다. 첫 음원을 **비교용으로 보관**한 뒤 다른 음원을 들어 보고 **대표로 지정**합니다. 나머지 후보도 그대로 남습니다.
 
-**ElevenLabs로 생성할 때**는 GUI의 **연결 설정**에서 계정·키·생성 허용 여부·누적 요청 및 예약 크레딧 한도를 설정합니다. 생성 작업은 CLI 또는 MCP로 제출합니다. 키는 Windows Credential Manager에 저장됩니다. 실제 서비스에서 SFX와 짧은 음성 생성을 확인했습니다. 음악 생성 경로는 구현됐지만 실제 성공은 미확인입니다.
+## 제작 방식과 준비물
 
-## AI용 · 게임 프로젝트 연결하기
+| 작업 | 필요한 연결 | 결과 |
+| --- | --- | --- |
+| 내장 합성 | 없음 | 클릭·타격·마법·바람·짧은 BGM 루프 WAV |
+| Codex 설계 + 내장 합성 | PATH에 설치한 Codex CLI와 ChatGPT 로그인 | 자연어 요청을 합성 설정으로 변환해 로컬에서 제작 |
+| 외부 후보 등록 | 로컬 음원 파일 | 원본 파일을 보존하고 작업공간으로 복사 |
+| OpenAI 음성 | OpenAI API 키 | 한국어 캐릭터 대사 WAV |
+| GPT 비교 평가 | OpenAI API 키 | WAV·MP3 후보 2~8개를 비교해 선택 사유와 대표 버전 기록 |
+| ElevenLabs | ElevenLabs API 키, 생성 허용, 요청·크레딧 한도 | 효과음·음악·대사 후보 |
+| 편집·기술 분석 | FFmpeg·ffprobe 실행 경로 | 구간 편집, 게인 조정, 파형·음량 검사 |
 
-로컬 명령을 실행할 수 있으면 CLI, stdio MCP를 지원하면 MCP를 사용합니다. 두 경로 모두 GUI를 닫은 상태에서 같은 엔진과 게임별 작업공간에 접근합니다.
+**연결 설정**에서 Codex 로그인과 키 저장 여부를 확인합니다. API 키는 Windows 자격 증명 관리자에 분리해 저장합니다. ChatGPT 구독 사용량과 API 요금은 별개입니다.
 
-### CLI
+**유료 작업은 묶음별로 승인합니다.** Windows 승인 창에서 작업 대상과 예상 예산을 확인하세요. GPT 비교 평가를 요청하면 선택한 후보 음원과 평가 기준이 OpenAI로 전송됩니다. 승인하지 않으면 유료 요청을 보내지 않습니다. 예상 예산과 예약 크레딧은 실제 청구액과 다를 수 있습니다. Windows 승인 창을 사용할 수 없는 Linux 환경에서는 유료 생성이 차단됩니다.
 
-압축을 푼 폴더의 PowerShell에서 실행합니다.
+## 음원 관리
+
+- 원본 없이 만든 자산은 첫 파일부터 동등한 후보로 비교합니다. 원본이 있는 자산에 새 후보를 추가할 때는 부모 버전을 지정합니다.
+- AI 평가 후 자동 지정된 대표 버전도 사용자가 바꿀 수 있습니다. 대표 선택과 검토 제출은 별도로 관리합니다.
+- 사용자가 직접 또는 연결된 AI를 통해 재제작과 게임 적용을 진행합니다. 매니저는 게임 파일을 자동으로 수정하지 않습니다.
+- 미리듣기는 WebView2가 재생할 수 있는 형식으로 파일당 16 MiB까지, GPT 비교 평가는 WAV·MP3 합계 24 MiB까지 지원합니다.
+
+## Codex와 외부 AI 연결
+
+### MCP 등록
+
+아래 예시의 경로를 실제 압축 해제 경로로 바꿉니다.
 
 ```powershell
+codex mcp add dk-gamesound -- "C:\Tools\DKGameSound\dk-sound-mcp.exe"
+```
+
+다른 stdio MCP 클라이언트에서는 `dk-sound-mcp.exe`의 절대 경로를 명령으로 지정하고 인자는 비워 둡니다. MCP 프로토콜 `2025-06-18`과 `2025-11-25`를 지원합니다. 먼저 `sound_project_list`로 프로젝트를 확인하세요.
+
+### CLI로 대표 버전 조회
+
+압축을 푼 폴더에서 PowerShell을 엽니다. 아래 예시는 위에서 만든 프로젝트와 자산을 사용합니다.
+
+```powershell
+.\dk-sound-cli.exe version
 .\dk-sound-cli.exe schema
-'{"protocol_version":1,"op":"project.list"}' | .\dk-sound-cli.exe request
+'{"protocol_version":1,"op":"asset.selected.get","project_id":"demo","asset_id":"sword-hit"}' | .\dk-sound-cli.exe request
 ```
 
-`schema`는 도구와 입력 필드를 출력합니다. `validate`는 stdin으로 받은 요청의 구문과 필드를 오프라인에서 검사합니다. `request`는 같은 JSON을 실행하고 결과 JSON을 stdout에 반환합니다. 프로젝트를 선택한 후에는 자료 요청에 `project_id`를 지정합니다. 패키지의 `tools.json`에서도 도구 목록을 읽을 수 있습니다.
+| 작업 | CLI 명령 | MCP 도구 |
+| --- | --- | --- |
+| 묶음 제출 | `studio.submit` | `sound_studio_submit` |
+| 목록·결과 조회 | `studio.list`, `studio.get` | `sound_studio_list`, `sound_studio_get` |
+| 외부 후보 등록 | `asset.candidate` | `sound_asset_candidate` |
+| 대표 선택·조회 | `asset.selected.set`, `asset.selected.get` | `sound_asset_selected_set`, `sound_asset_selected_get` |
 
-### MCP
+`validate`는 오프라인으로 요청 형식을 검사하고 `request`는 요청을 실행합니다. 한 묶음에 1~10개 작업을 담을 수 있습니다. 응답이 끊기면 새 요청을 만들기 전에 같은 `batch_id`로 상태를 조회하세요. 전체 52개 도구는 ZIP의 `tools.json`에 있습니다.
 
-로컬 stdio 서버를 등록하는 클라이언트의 설정 예시입니다. `command`를 실제 압축 해제 경로로 바꿉니다.
+> AI 지시 예시 — 프로젝트 demo에서 검격 효과음 후보 3개를 내장 합성으로 만들어 줘. 작업 ID와 버전 ID를 알려주고, 내가 대표를 고르면 그 파일의 경로와 해시를 조회해 줘. 게임 파일은 그대로 둬.
 
-```json
-{
-  "mcpServers": {
-    "dk-gamesound": {
-      "command": "C:\\Tools\\DKGameSound\\dk-sound-mcp.exe",
-      "args": []
-    }
-  }
-}
-```
+## 업데이트와 호환성
 
-도구 목록을 조회한 다음 `sound_project_list`를 호출해 GUI에서 만든 프로젝트가 보이는지 확인합니다. 클라이언트마다 서버 등록 형식이 다릅니다.
+이전 버전의 작업이 끝나면 창을 닫고 이전 폴더에서 `.\dk-sound-cli.exe shutdown`으로 엔진을 종료합니다. 기존 카탈로그와 프로젝트 작업공간을 함께 백업하고 새 ZIP을 별도 폴더에 풉니다. 기존 데이터 경로와 키 저장 위치를 유지합니다. 네 실행 파일은 같은 버전으로 함께 사용하세요.
 
-### AI에 붙여 넣을 작업 지시문
+`dk-sound-gui.exe`는 사용자 화면, `dk-sound-cli.exe`는 명령 실행, `dk-sound-mcp.exe`는 AI 연결을 담당합니다. `dk-sound-engine.exe`는 자동으로 시작됩니다. `automation/`은 Python 3.11 이상에서 사용하는 선택형 예제입니다.
 
-> 사운드 매니저 경로는 [압축 해제 경로], 대상 게임의 프로젝트 ID는 [ID]다. 스키마와 프로젝트를 조회한 뒤 게임에 필요한 소리를 requirement.put으로 등록해. 재사용할 음원이 있으면 asset.import로 복사하고 requirement.link로 연결해. 새로 제작할 소리는 별도 후보로 보관하고 검사 후 review.submit으로 제출해. 프로젝트·작업·버전 ID를 결과에 남겨. 유료 생성은 내가 허용한 범위와 한도에서만 실행하고, 응답이 유실되면 기존 작업 ID부터 조회해. 게임 파일 적용은 내 검토를 기다려.
+## 검증 범위와 문서
 
-## 패키지와 업데이트
+Windows에서 내장 합성, 실제 Codex 설계, WebView2 재생·비교, CLI·MCP 대표 버전 조회, FFmpeg 처리와 시험 DB 복원을 확인했습니다. 이번 버전의 OpenAI 음성·평가 및 ElevenLabs 유료 호출은 모의 응답으로 검증했습니다. 실제 계정의 모델 접근 권한과 음질은 별도 확인이 필요합니다.
 
-| 파일 | 용도 |
-| --- | --- |
-| dk-sound-gui.exe | 프로젝트 등록, 음원 재생·비교, 검토, 연결 설정 |
-| dk-sound-cli.exe | 셸·스크립트에서 JSON 요청 실행 |
-| dk-sound-mcp.exe | AI 클라이언트용 stdio MCP 서버 |
-| dk-sound-engine.exe | 세 진입점이 공유하는 엔진. 요청 시 자동 기동 |
-| automation/ | Python 3.11+로 실행하는 선택형 단일·일괄 작업 예제 |
-| LOCAL_LIBRARY.md · GENERATION.md · AUDIO.md · REVIEW.md | ZIP에 포함된 입력 예시와 작업별 계약 |
+[시작 안내](app/START_HERE.md) · [상세 사용법과 빌드](app/README.md) · [통합 확인 목록](docs/STUDIO_CHECK.md) · [구현·검증 기록](CURRENT_STATE.md)
 
-FFmpeg·ffprobe가 필요한 편집과 분석은 별도로 준비한 실행 파일의 경로를 지정합니다. GUI 미리듣기는 WebView2 지원 형식에 대해 버전당 최대 16 MiB입니다. 업데이트할 때는 작업이 끝난 뒤 이전 CLI에서 `shutdown`을 실행하고 새 ZIP을 별도 폴더에 풉니다. 네 실행 파일은 같은 버전을 함께 사용합니다.
-
-Windows Server 2022 x64의 실제 WebView2에서 프로젝트 생성, WAV 가져오기·재생 종료, CLI에서 동일한 원본 해시 조회를 검증했습니다. Windows 11 사용자 PC의 청감과 개별 AI 제품의 연결 호환성은 추가 검증 대상입니다.
-
-[상세 사용·빌드 문서](https://github.com/danhk0612/DK-Elevenlabs-GameSound-Manager/blob/v0.10.0/app/README.md) · [구현·검증 상태](https://github.com/danhk0612/DK-Elevenlabs-GameSound-Manager/blob/main/CURRENT_STATE.md)
-
-## 라이선스
-
-DK GameSound Manager의 자체 코드와 문서에는 MIT 라이선스가 적용됩니다. 전문은 저장소와 배포 ZIP의 `LICENSE`에 있습니다. 외부 구성 요소의 고지는 ZIP의 `THIRD-PARTY-NOTICES.txt`에서, 게임 음원과 ElevenLabs 생성물의 사용 조건은 각 출처에서 확인하세요.
+자체 코드와 문서에는 [MIT 라이선스](LICENSE)가 적용됩니다. 외부 구성 요소는 ZIP의 `THIRD-PARTY-NOTICES.txt`를, 사용자 음원과 서비스 생성물은 각각의 이용 조건을 확인하세요.

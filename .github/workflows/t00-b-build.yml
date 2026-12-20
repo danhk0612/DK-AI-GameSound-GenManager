@@ -1,4 +1,4 @@
-name: GameSound build portable library
+name: DK AI GameSound GenManager portable release
 on:
   push:
     branches: [main, task/t00-a-technical-spike]
@@ -63,7 +63,9 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force artifact | Out-Null
           Copy-Item target/release/dk-sound-*.exe artifact
-          Copy-Item START_HERE.md artifact
+          Copy-Item START_HERE.md,../docs/STUDIO_CHECK.md,../docs/SOUND_PLAN.md artifact
+          python ../.github/release/samples.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & ./target/release/dk-sound-cli.exe schema | Set-Content artifact/tools.json -Encoding utf8NoBOM
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $schema = Get-Content artifact/tools.json -Raw | ConvertFrom-Json
@@ -128,7 +130,7 @@ jobs:
           python automation/ci_linux_smoke.py --bin-dir target/debug --ffmpeg /usr/bin/ffmpeg --ffprobe /usr/bin/ffprobe
           python automation/ci_linux_session_smoke.py --bin-dir target/debug
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release v0.10.0]')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release v0.11.0]')
     needs: [build, linux-headless]
     runs-on: ubuntu-latest
     permissions:
@@ -148,30 +150,8 @@ jobs:
           test "$(tr -d '\r\n' < source-sha.txt)" = "$GITHUB_SHA"
           sed 's/\r$//' SHA256SUMS.txt | sha256sum --strict -c -
           for file in dk-sound-{gui,cli,mcp,engine}.exe README.md LICENSE tools.json THIRD-PARTY-NOTICES.txt; do test -s "$file"; done
-          archive=DK-GameSound-Manager-v0.10.0-windows-x64.zip
+          archive=DK-AI-GameSound-GenManager-v0.11.0-windows-x64.zip
           zip -qr "../$archive" .
           cd ..
           sha256sum "$archive" > "$archive.sha256"
-          gh release create v0.10.0 "$archive" "$archive.sha256" --target "$GITHUB_SHA" --title "DK GameSound Manager v0.10.0 · Windows x64" --notes "Windows 11용 포터블 ZIP입니다. 압축을 모두 풀고 사람은 dk-sound-gui.exe, 외부 AI는 dk-sound-cli.exe 또는 dk-sound-mcp.exe로 시작하세요. README에 프로젝트 생성, 로컬 음원 등록, 후보 비교, MCP 설정과 AI 지시문이 있습니다. 실제 게임 적용은 수동입니다. Windows Server 2022 WebView2와 Linux headless 회귀를 검증했습니다."
-  license-v010:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[license v0.10.0]')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - name: Add MIT distribution to the existing release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          tag=v0.10.0
-          base=DK-GameSound-Manager-v0.10.0-windows-x64
-          gh release download "$tag" -p "$base.zip"
-          echo "d6111eedce30458b6eb6eabab43d7af48759ced0d4bd6e3a8761fd069dbc20fd  $base.zip" | sha256sum -c -
-          unzip -q "$base.zip" -d package
-          (cd package && sed 's/\r$//' SHA256SUMS.txt | sha256sum --strict -c -)
-          cp LICENSE README.md package/
-          (cd package && find . -type f ! -name SHA256SUMS.txt -printf '%P\0' | sort -z | xargs -0 sha256sum > SHA256SUMS.txt && zip -q -r "../$base-MIT.zip" .)
-          sha256sum "$base-MIT.zip" > "$base-MIT.zip.sha256"
-          gh release upload "$tag" LICENSE "$base-MIT.zip" "$base-MIT.zip.sha256"
+          gh release create v0.11.0 "$archive" "$archive.sha256" --target "$GITHUB_SHA" --title "DK AI GameSound GenManager v0.11.0 · Windows x64" --notes "Windows x64 포터블 버전입니다. ZIP을 모두 풀고 dk-sound-gui.exe를 실행하세요. 내장 합성, Codex CLI 양방향 연동, OpenAI 음성 및 비교 평가, 외부 후보 등록, 대표 버전 조회를 추가했습니다. Samples 폴더에서 예시 6개를 들어볼 수 있습니다. 기존 데이터 경로와 실행 파일 이름을 유지합니다. 업데이트 전 기존 엔진을 종료하세요. 유료 서비스는 별도 키와 Windows 승인이 필요하며 이번 버전에서 실결제 검증은 하지 않았습니다."

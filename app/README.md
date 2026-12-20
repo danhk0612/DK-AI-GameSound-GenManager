@@ -1,10 +1,13 @@
-# DK GameSound — 사운드 관리·생성·편집/분석 v0.10.0
+# DK AI GameSound GenManager v0.11.0
 
-2026-11-21 [음악·짧은 게임 음성/최소 제작 계획](../docs/T02_MUSIC_SHORT_VOICES.md): job.submit의 generation_kind=music/music_v1/bgm 후보, 기존 TTS·캐릭터/대사 재사용, automation/sound_starter.py의 과금 없는 선택/예약 합계/native offline validate를 추가했다. 실제 MP3 음성 6개는 Git 제외 user-data/starter-pack/listen.html에서 확인할 수 있다. 실제 음악 첫 요청은 실패했으며 재시도하지 않았다. 게임 적용/승인을 뜻하지 않는다.
+Windows에서 게임 음원을 제작하고 후보를 관리한다. [시작 안내](START_HERE.md)와 [전체 사용 예시](../README.md)를 참고한다. GUI와 외부 AI는 같은 프로젝트, 작업 큐와 대표 버전을 사용한다. 게임 리소스 배치와 코드 연결은 사용자 또는 연결된 AI가 맡는다.
 
-AI가 CLI·stdio MCP로 프로젝트, 필요한 사운드, 파일·버전, 캐릭터·대사를 관리하는 Windows용 로컬 도구다. GUI는 프로젝트 생성·원본 가져오기·라이브러리 재생·후보 검토·연결 설정을 제공한다. [Windows 시작 안내](START_HERE.md)를 따른다. T02 ElevenLabs 계정·한도·TTS/SFX 후보 생성 경로와 Key 없는 mock을 제공한다. T03 로컬 편집·변환·파형/기술 수치 검사와 T04 비동기 큐/조회·취소와 검토 제출/후보 이력을 제공한다. 주관 품질 평가·사람 승인/게임 적용은 아직 제공하지 않는다.
+## 제작과 채택
 
-[계정·생성 계약과 CLI 예시](../docs/T02_GENERATION.md)를 먼저 확인한다. 실제 SFX 및 짧은 음성 생성 결과는 CURRENT_STATE.md에 기록했다.
+- 내장 합성은 API 키 없이 WAV를 만든다. ChatGPT로 로그인한 Codex CLI가 있으면 자연어로 합성 설정을 요청할 수 있다. 외부 제작물은 `asset.candidate`로 등록한다.
+- `studio.submit`에 프로젝트와 묶음 ID, 1~10개 작업을 전달한다. `studio.get`과 `studio.list`로 진행 상황을 조회한다. 재시작 후 중단된 유료 작업은 자동 재전송하지 않는다.
+- `asset.selected.set`으로 대표 버전을 지정하고 `asset.selected.get`으로 검증된 경로와 해시를 조회한다. GPT 비교 평가를 요청하면 추천 후보를 대표로 지정한다. 사용자는 언제든 바꿀 수 있다.
+- OpenAI API와 ElevenLabs의 키는 Windows 자격 증명 관리자에 분리 저장한다. 유료 제작·평가 전 Windows 승인 창이 열린다. 키와 요청·크레딧 한도만으로는 유료 작업이 실행되지 않는다. [제작 계약과 제약](../ARCHITECTURE.md)을 참고한다.
 
 [전체 명령·입력·저장·중단 복구 계약](../docs/T01_LOCAL_LIBRARY.md)을 따른다. 다운로드한 개발 ZIP에는 같은 내용을 `LOCAL_LIBRARY.md`로 동봉한다. T02 계약은 `GENERATION.md`, T03 계약은 `AUDIO.md`, T04 비동기 계약은 `ASYNC_AUDIO.md`로 동봉한다. 검토/이력 계약은 `REVIEW.md`다.
 
@@ -26,6 +29,8 @@ CLI stdout은 JSON 한 개이며 성공 exit 0/오류 exit 1이다. schema는 �
 오류/응답 유실 후 새 ID로 무조건 반복하지 않는다. asset.versions/file과 project.recover로 상태를 대조하고 같은 입력/같은 ID로 재개한다. 기존 이전 버전 엔진이 실행 중이면 이전 CLI의 shutdown 또는 5분 idle 종료 후 새 실행 파일 세트를 사용한다. 버전/경로가 다른 바이너리를 한 폴더에 섞지 않는다.
 
 ## Linux headless 자동화
+
+이 버전의 Linux 환경에서는 Windows 승인 창을 사용할 수 없어 실제 유료 생성은 차단된다. 로컬 제작과 관리, 모의 작업을 사용할 수 있다.
 
 [Linux 실행 계약](../docs/T04_LINUX_HEADLESS.md)에 따라 `DK_SOUND_ROOT`를 현재 UID의 private 0700 절대 경로로 명시하면 같은 native CLI/MCP/단일·다건 recipe를 사용할 수 있다. local Unix socket/lock과 공통 엔진으로 파일 관리·FFmpeg 편집/분석·후보 검토를 실행한다. [Linux 인증 세션/HTTPS](../docs/T02_LINUX_PROVIDER.md)를 구현했다. `automation/linux_session.py`는 숨김 입력 또는 private key FD로 foreground 엔진 세션을 시작하며 키를 저장하지 않는다. 실제 Key/과금 검증과 Linux GUI는 미확인/미지원이다. mock 합성은 실제 제작 음원이 아니다. Windows 경로/보안/인증은 유지한다.
 
@@ -62,9 +67,9 @@ CLI stdout은 JSON 한 개이며 성공 exit 0/오류 exit 1이다. schema는 �
 }
 ```
 
-newline JSON-RPC stdio, protocolVersion 2025-11-25. initialize → notifications/initialized → tools/list/call 순서다. 46개 도구의 inputSchema를 읽고 arguments를 제출한다. 이름은 sound_project_create, sound_asset_import처럼 op의 마침표를 밑줄로 바꾼 형태다. protocol_version/op를 arguments에 넣지 않는다. content text/structuredContent는 같은 공통 결과이며 실패는 isError=true다. shutdown은 CLI만 제공한다. 원격 계정·Voice·모델 조회와 후보 생성 도구를 포함한다. 편집·분석 도구도 같은 schema를 사용한다. 승인/게임 적용 도구는 없다.
+newline JSON-RPC stdio, protocolVersion 2025-06-18 또는 2025-11-25. initialize → notifications/initialized → tools/list/call 순서다. 52개 도구의 inputSchema를 읽고 arguments를 제출한다. 이름은 sound_project_create, sound_asset_import처럼 op의 마침표를 밑줄로 바꾼 형태다. protocol_version/op를 arguments에 넣지 않는다. content text/structuredContent는 같은 공통 결과이며 실패는 isError=true다. shutdown은 CLI만 제공한다. 원격 계정·Voice·모델 조회와 후보 생성 도구를 포함한다. 편집·분석 도구도 같은 schema를 사용한다. 승인/게임 적용 도구는 없다.
 
-## 엔진·최소 GUI
+## 엔진과 GUI
 
 SID별 Global mutex와 owner-only protected DACL의 local named pipe를 사용한다. remote-client rejection과 first-instance 보호를 설정한다. 같은 사용자의 프로젝트/현재 폴더/Windows 세션이 달라도 한 엔진에 연결한다. 같은 SID의 악성 프로세스/관리자를 차단하는 보안 제품은 아니다.
 
@@ -93,4 +98,4 @@ cargo build --locked --release --features gui,custom-protocol --bin dk-sound-gui
 
 ## 라이선스
 
-DK GameSound Manager의 자체 코드와 문서에는 MIT 라이선스가 적용됩니다. 전문은 저장소와 배포 ZIP의 `LICENSE`에 있습니다. 외부 구성 요소의 고지는 ZIP의 `THIRD-PARTY-NOTICES.txt`에서, 게임 음원과 ElevenLabs 생성물의 사용 조건은 각 출처에서 확인하세요.
+DK AI GameSound GenManager의 자체 코드와 문서에는 MIT 라이선스가 적용됩니다. 전문은 저장소와 배포 ZIP의 `LICENSE`에 있습니다. 외부 구성 요소의 고지는 ZIP의 `THIRD-PARTY-NOTICES.txt`에서, 게임 음원과 ElevenLabs 생성물의 사용 조건은 각 출처에서 확인하세요.

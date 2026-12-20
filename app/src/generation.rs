@@ -256,7 +256,7 @@ fn target(store: &Store, c: &Value) -> Result<()> {
         if name != s(c, "name") || old_kind != kind {
             return Err(Error("asset_id_conflict"));
         }
-        if !db.query_row(
+        if (!s(c,"parent_version_id").is_empty() || db.query_row("SELECT EXISTS(SELECT 1 FROM versions WHERE asset_id=?1 AND role='original')",[s(c,"asset_id")],|r|r.get::<_,bool>(0))?) && !db.query_row(
             "SELECT EXISTS(SELECT 1 FROM versions WHERE asset_id=?1 AND id=?2 AND state='ready')",
             params![s(c, "asset_id"), s(c, "parent_version_id")],
             |r| r.get::<_, bool>(0),
@@ -323,15 +323,16 @@ fn submit(store: &mut Store, c: &Value) -> Result<Value> {
 }
 
 pub fn pending(store: &Store) -> usize {
-    store
-        .catalog
-        .query_row(
-            "SELECT count(*) FROM generation_jobs WHERE state='queued'",
-            [],
-            |r| r.get::<_, i64>(0),
-        )
-        .unwrap_or(0)
-        .max(0) as usize
+    crate::studio::pending(store)
+        + store
+            .catalog
+            .query_row(
+                "SELECT count(*) FROM generation_jobs WHERE state='queued'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .unwrap_or(0)
+            .max(0) as usize
 }
 pub fn tick(store: &mut Store) -> Result<bool> {
     let next: Option<(String, String)> = store
@@ -343,7 +344,7 @@ pub fn tick(store: &mut Store) -> Result<bool> {
         )
         .optional()?;
     let Some((id, snapshot)) = next else {
-        return Ok(false);
+        return crate::studio::tick(store);
     };
     let c: Value = serde_json::from_str(&snapshot).map_err(|_| Error("invalid_job_snapshot"))?;
     let result = run(store, &id, &c);
@@ -370,6 +371,9 @@ fn run(store: &mut Store, id: &str, c: &Value) -> Result<()> {
             > budget["reserved_credit_limit"].as_i64().unwrap_or(0)
     {
         return Err(Error("budget_exceeded"));
+    }
+    if p == "elevenlabs" {
+        crate::studio::approve_eleven(store, c)?;
     }
     let mut body = json!({"text":c["text"],"model_id":c["model_id"]});
     let path = if s(c, "generation_kind") == "tts" {

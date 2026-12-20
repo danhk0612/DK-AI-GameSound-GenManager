@@ -113,7 +113,7 @@ impl State {
                 success(json!({"shutdown":"accepted"}))
             }
             op @ ("version" | "status") => {
-                let mut data = json!({"name":"DK-Elevenlabs-GameSound-Manager",
+                let mut data = json!({"name":"DK AI GameSound GenManager",
                     "version":env!("CARGO_PKG_VERSION"),"engine_pid":std::process::id(),
                     "capabilities":crate::catalog::COMMANDS.iter().map(|c|c.op).collect::<Vec<_>>(),
                     "stage":"T04","sound_features_available":true,"remote_generation_available":true,"remote_generation_requires":"local_credentials_and_explicit_limits"});

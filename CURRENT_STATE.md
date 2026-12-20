@@ -1,5 +1,19 @@
 # 현재 상태
 
+## DK AI GameSound GenManager v0.11.0
+
+Windows x64 배포용 제품명과 버전을 갱신했다. 기존 실행 파일명과 데이터·키 저장 경로를 유지한다. 공개 ZIP에는 내장 합성으로 생성한 WAV 예시 6개와 제작 설정, 52개 MCP 도구 명세를 포함한다. 아래 개발 기록은 이름 변경 전 검증 결과다.
+
+## Windows 통합 제작 개발본 · 2026-12-20
+
+기준 커밋 ddecb701350db4cb5c78f02fd2aa9fada04b54a7, 로컬 브랜치 task/sound-production. 소스 변경을 포함한 Git 트리 2c8f36bdd6c660f8fb942743d9dbabd2f85cf419는 문서 갱신 전 임시 인덱스로 산출했다. 새 커밋·푸시·PR·릴리스는 없다. [계획](docs/SOUND_PLAN.md)과 [사용자 확인 목록](docs/STUDIO_CHECK.md)을 함께 본다.
+
+- Windows x64, rustc 1.98.1, Node 24.16.0, Python 3.14, FFmpeg 2026-06-04. app에서 npm ci, npm run build, cargo fmt --check, cargo build --locked --release --features gui,custom-protocol 통과.
+- DK_TEST_FFMPEG와 DK_TEST_FFPROBE에 로컬 실행 경로를 지정해 cargo test --locked --lib -- --include-ignored 43개 통과. python -m unittest discover -s automation 22개 통과, Linux 전용 5개 제외. ci_transport_smoke.py --offline 통과.
+- 임시 데이터에서 실제 WebView2로 프로젝트 생성, 내장 합성 3개, WAV 디코딩, 대표 변경, CLI/MCP 조회 일치와 외부 후보 등록 확인. 새 테이블이 없는 합성 DB 복사본의 백업 복원·재개방·기존 원본 해시 확인. 로컬 CLI 단독 기동 시 표준 스트림 핸들 상속 문제를 수정하고 재시작 후 샘플 5개 해시와 같은 묶음 재요청 결과 확인.
+- Codex CLI 0.179.0-alpha.5.1에서 실제 GUI 자연어 요청으로 0.4초 알림음을 만들고 외부 Codex의 MCP 대표 버전 조회에서 파일 SHA-256 접두사 일치 확인. 별도 묶음 조회 한 번은 도구가 데이터를 반환했으나 Codex가 조회 실패라고 요약했다. 상황 판단에는 구조화된 결과를 우선한다. 영구 MCP 등록은 하지 않았다.
+- 실제 유료 호출은 하지 않았다. OpenAI 음성·평가 응답, 승인 거절·재시작·중복 방지와 ElevenLabs 묶음은 모의 검증이다. 실제 계정, 과금, 사용자 청감, Windows 승인 창 상호작용, Linux 실행은 미확인이다. 로컬 테스트 파일은 app/artifact/Windows에 있다.
+
 ## MIT 라이선스 · 2026-11-27
 
 자체 코드·문서에 MIT를 적용했다. v0.10.0은 기존 바이너리를 담은 MIT 고지 포함 ZIP을 별도 자산으로 제공한다.
