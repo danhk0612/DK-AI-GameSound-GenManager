@@ -198,23 +198,39 @@ pub async fn request(command: Value) -> Result<Value, &'static str> {
 }
 
 fn start_engine() -> Result<(), &'static str> {
-    use std::os::windows::process::CommandExt;
-    use std::process::{Command, Stdio};
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::System::Threading::{
+        CreateProcessW, CREATE_NO_WINDOW, PROCESS_INFORMATION, STARTUPINFOW,
+    };
     let exe = std::env::current_exe().map_err(|_| "executable_path_unavailable")?;
     let engine = exe
         .parent()
         .ok_or("executable_path_unavailable")?
         .join("dk-sound-engine.exe");
-    let mut child = Command::new(engine)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .creation_flags(0x00000008 | 0x08000000) // DETACHED_PROCESS | CREATE_NO_WINDOW
-        .spawn()
-        .map_err(|_| "engine_start_failed")?;
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
+    let application: Vec<u16> = engine.as_os_str().encode_wide().chain(Some(0)).collect();
+    // Never inherit CLI/MCP pipes into the long-lived engine.
+    unsafe {
+        let mut startup: STARTUPINFOW = mem::zeroed();
+        startup.cb = mem::size_of::<STARTUPINFOW>() as u32;
+        let mut process: PROCESS_INFORMATION = mem::zeroed();
+        if CreateProcessW(
+            application.as_ptr(),
+            ptr::null_mut(),
+            ptr::null(),
+            ptr::null(),
+            0,
+            CREATE_NO_WINDOW,
+            ptr::null(),
+            ptr::null(),
+            &startup,
+            &mut process,
+        ) == 0
+        {
+            return Err("engine_start_failed");
+        }
+        CloseHandle(process.hThread);
+        CloseHandle(process.hProcess);
+    }
     Ok(())
 }
 

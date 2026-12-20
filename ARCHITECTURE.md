@@ -1,5 +1,16 @@
 # 아키텍처와 채택 경계
 
+## 제작 및 대표 버전 계약
+
+기존 project.sqlite3 v1과 catalog.sqlite3 v5에 각각 asset_selection과 studio_batches·studio_eleven 테이블을 필요할 때 추가한다. 기존 버전 번호, 기존 원본·후보·검토 기록은 보존한다. 기존 앱과 엔진을 동시에 실행하지 않는다. MCP는 2025-06-18과 2025-11-25를 지원한다.
+
+- asset.candidate는 외부 파일을 복사한다. 원본이 있는 자산은 준비된 부모를 지정해야 한다. asset.selected.get은 현재 버전과 경로·해시·선택 사유를 반환한다. 선택 전에는 version_id가 null이다. asset.selected.set은 준비된 버전의 해시를 확인한 뒤 대표를 변경한다.
+- studio.submit은 project_id·batch_id·items를 받는다. 한 묶음은 1~10개다. 같은 ID와 동일 요청은 기존 결과를 돌려주고 내용이 달라지면 거절한다. studio.list로 목록을 보고 studio.get으로 결과를 확인한다. 재시작 시 미완료 작업은 interrupted로 남겨 자동 재전송하지 않는다.
+- synth는 asset_id·version_id·name·preset·duration_ms를 받는다. 프리셋은 click, impact, magic, wind, loop이며 길이는 50~60000 ms다. 선택 설정은 hz·seed·bpm·notes다. 외부 AI가 만든 WAV도 asset.candidate로 등록한다.
+- voice는 자산·버전·표시 이름과 text를 받는다. evaluate는 asset_id, versions 배열 2~8개와 text를 받는다. WAV/MP3 합계 24 MiB까지 전송한다. eleven의 job은 project_id, op, protocol_version을 뺀 기존 job.submit 인자다. ElevenLabs는 별도 작업 큐를 거치므로 평가 대상이 준비된 뒤 평가를 요청한다.
+- 창에 표시하는 OpenAI 예산은 음성 건당 0.03달러, 평가 요청당 0.06달러에 후보당 0.01달러를 더한 계획용 추정치다. 사용량이 있으면 [요금표](https://developers.openai.com/api/docs/pricing) 기준의 토큰 추정액을 반영하고 다음 건이 남은 예산을 넘으면 다시 묻는다. 가격 변경·실시간 음성 길이·토큰 사용에 따라 실제 청구액은 달라지며 서비스 측 결제 상한을 보장하지 않는다. ElevenLabs는 예약 크레딧을 별도 관리한다.
+- GUI의 Codex 설계는 별도 임시 디렉터리에서 ChatGPT 로그인과 읽기 전용 codex exec를 사용한다. 제작 설정 JSON만 검증해 합성한다. OpenAI 키는 Windows 자격 증명 관리자의 전용 항목에 저장한다. 유료 요청은 사용자 확인 창을 사용할 수 있는 Windows 환경을 대상으로 한다. 기존 Linux 무인 실행은 유료 승인 창을 표시하지 못하므로 실서비스 생성이 차단된다.
+
 2026-11-21 확장: [Music v1/짧은 음성](docs/T02_MUSIC_SHORT_VOICES.md)은 기존 generation worker·job.submit/예산/후보·character/dialogue를 재사용한다. 오프라인 초기 제작 계획기는 제출/인증 없이 명령을 출력한다. 새 GUI/DB schema/엔진을 추가하지 않는다.
 
 ## 채택 상태

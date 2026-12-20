@@ -1,6 +1,6 @@
 [package]
 name = "dk-gamesound"
-version = "0.10.0"
+version = "0.11.0"
 license = "MIT"
 edition = "2021"
 build = "build.rs"
@@ -8,10 +8,11 @@ build = "build.rs"
 [features]
 default = ["bundled-sqlite"]
 bundled-sqlite = ["rusqlite/bundled"]
-gui = ["dep:tauri", "dep:tauri-build"]
+gui = ["dep:tempfile","dep:tauri", "dep:tauri-build"]
 custom-protocol = ["tauri/custom-protocol"]
 
 [dependencies]
+tempfile = {version="3",optional=true}
 rusqlite = "0.37"
 sha2 = "0.10"
 base64 = "0.22"
@@ -27,7 +28,8 @@ reqwest = { version = "=0.13.5", default-features = false, features = ["blocking
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Credentials", "Win32_Networking_WinHttp", "Win32_System_Threading", "Win32_System_Memory", "Win32_Storage_FileSystem"] }
+tungstenite = { version = "0.28", features = ["native-tls"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Credentials", "Win32_Networking_WinHttp", "Win32_System_Threading", "Win32_System_Memory", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 tauri-build = { version = "2", optional = true }

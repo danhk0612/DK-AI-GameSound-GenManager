@@ -203,7 +203,7 @@ fn mock(method: &str, path: &str, body: &Value) -> Result<Response> {
 }
 
 #[cfg(windows)]
-mod native {
+pub(crate) mod native {
     use super::*;
     use std::{
         ffi::c_void,
@@ -215,6 +215,9 @@ mod native {
         s.encode_utf16().chain(Some(0)).collect()
     }
     fn target(account: &str) -> Vec<u16> {
+        if account == "@openai" {
+            return wide("DK-GameSound/OpenAI/connection-v1");
+        }
         wide(&format!(
             "DK-Elevenlabs-GameSound-Manager/{account}/connection-v1"
         ))
@@ -277,7 +280,7 @@ mod native {
         credit_limit: i64,
     ) -> Result<()> {
         let target = target(account);
-        let username = wide("DK GameSound");
+        let username = wide("DK AI GameSound GenManager");
         let mut blob=Zeroizing::new(serde_json::to_vec(&json!({"key":key,"enabled":enabled,"request_limit":request_limit,"credit_limit":credit_limit})).unwrap());
         let c = CREDENTIALW {
             Type: CRED_TYPE_GENERIC,
@@ -320,12 +323,25 @@ mod native {
         if !path.starts_with("/v1/") && !path.starts_with("/v2/") {
             return Err(Error("invalid_provider_path"));
         }
-        let agent = wide("DK-GameSound/0.3");
-        let host = wide("api.elevenlabs.io");
+        let agent = wide(concat!(
+            "DK-AI-GameSound-GenManager/",
+            env!("CARGO_PKG_VERSION")
+        ));
+        let openai = path == "/v1/responses";
+        let host = wide(if openai {
+            "api.openai.com"
+        } else {
+            "api.elevenlabs.io"
+        });
         let verb = wide(method);
         let path = wide(path);
+        let auth = if openai {
+            "Authorization: Bearer"
+        } else {
+            "xi-api-key:"
+        };
         let headers = Zeroizing::new(wide(&format!(
-            "xi-api-key: {key}\r\nContent-Type: application/json\r\n"
+            "{auth} {key}\r\nContent-Type: application/json\r\n"
         )));
         let bytes = if method == "POST" {
             serde_json::to_vec(body).map_err(|_| Error("invalid_request"))?

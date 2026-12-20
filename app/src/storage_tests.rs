@@ -1519,3 +1519,138 @@ fn review_real_edit_analysis_handoff_and_report_tampering() {
         submitted
     );
 }
+
+#[test]
+fn studio_mixed_candidates_choose_reopen_and_preserve_sources() {
+    let mut f = Fixture::new();
+    f.project("one");
+    f.project("two");
+    let args = json!({"project_id":"one","batch_id":"mixed","items":(["impact","magic","click"]).iter().map(|preset|json!({"type":"synth","asset_id":"sword","name":"검격","version_id":preset,"preset":preset,"duration_ms":500})).collect::<Vec<_>>()});
+    let result = f.run("studio.submit", args.clone());
+    assert_eq!(result["data"]["state"], "queued", "{result}");
+    assert!(crate::generation::tick(&mut f.store).unwrap());
+    let result = f.run("studio.submit", args.clone());
+    assert_eq!(result["data"]["state"], "completed", "{result}");
+    assert_eq!(crate::generation::pending(&f.store), 0);
+    let mut conflict = args;
+    conflict["items"][0]["duration_ms"] = json!(600);
+    assert_eq!(
+        f.run("studio.submit", conflict)["error"]["code"],
+        "batch_id_conflict"
+    );
+    let external = f.root.join("합성 원본.wav");
+    let bytes = fs::read(&external).unwrap();
+    for id in ["ext1", "ext2"] {
+        let out=f.run("asset.candidate",json!({"project_id":"one","asset_id":"sword","version_id":id,"name":"검격","kind":"sfx","source_path":external,"source_note":"external"}));
+        assert_eq!(out["data"]["role"], "candidate", "{out}");
+    }
+    let ids = json!({"project_id":"one","asset_id":"sword"});
+    let list = f.run("asset.versions", ids.clone());
+    let a = list["data"]["items"].as_array().unwrap();
+    assert_eq!(a.len(), 5);
+    assert!(a
+        .iter()
+        .all(|i| i["role"] == "candidate" && i["parent_version_id"].is_null()));
+    assert!(f.run("asset.selected.get", ids.clone())["data"]["version_id"].is_null());
+    let (root, db) = f.store.project("one").unwrap();
+    let mut choice = ids.clone();
+    choice["version_id"] = json!("magic");
+    crate::studio::select(&root, &db, &choice, "ai", "시범", Some(0)).unwrap();
+    choice["version_id"] = json!("ext2");
+    assert_eq!(f.run("asset.selected.set", choice.clone())["ok"], true);
+    assert!(crate::studio::select(&root, &db, &choice, "ai", "stale", Some(1)).is_err());
+    f.store = Store::open(&f.root.join("settings")).unwrap();
+    let got = f.run("asset.selected.get", ids);
+    assert_eq!(got["data"]["version_id"], "ext2");
+    assert_eq!(fs::read(&external).unwrap(), bytes);
+    assert_ne!(got["data"]["path"], external.to_str().unwrap());
+    assert_eq!(
+        f.run("studio.get", json!({"project_id":"two","batch_id":"mixed"}))["error"]["code"],
+        "batch_not_found"
+    );
+    fs::write(got["data"]["path"].as_str().unwrap(), b"changed").unwrap();
+    assert_eq!(
+        f.run(
+            "asset.selected.get",
+            json!({"project_id":"one","asset_id":"sword"})
+        )["error"]["code"],
+        "asset_integrity_mismatch"
+    );
+}
+
+#[test]
+fn studio_paid_decline_once_no_network_no_replay() {
+    let mut f = Fixture::new();
+    f.project("one");
+    let args = json!({"project_id":"one","batch_id":"no","items":[{"type":"voice","name":"v","asset_id":"v","version_id":"v1","text":"가자"},{"type":"evaluate","asset_id":"v","versions":["v1","v2"],"text":"비교"}]});
+    assert_eq!(f.run("studio.submit", args.clone())["ok"], true);
+    let count = std::cell::Cell::new(0);
+    crate::studio::process(&mut f.store, |q| {
+        assert!(q.contains("v1"));
+        count.set(count.get() + 1);
+        false
+    })
+    .unwrap();
+    assert_eq!(count.get(), 1);
+    let result = f.run("studio.submit", args.clone());
+    assert!(result["data"]["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|r| r["error"] == "approval_required"));
+    let mut spoof = args.clone();
+    spoof["items"][0]["approved"] = json!(true);
+    assert_eq!(f.run("studio.submit", spoof)["ok"], false);
+    let mut restart = args;
+    restart["batch_id"] = json!("later");
+    f.run("studio.submit", restart.clone());
+    f.store = Store::open(&f.root.join("settings")).unwrap();
+    assert_eq!(
+        f.run("studio.submit", restart)["data"]["state"],
+        "interrupted"
+    );
+    assert_eq!(crate::generation::pending(&f.store), 0);
+}
+#[test]
+fn studio_recipes_are_bounded_and_repeatable() {
+    for preset in ["loop", "wind", "magic", "impact", "click"] {
+        let x = json!({"type":"synth","asset_id":"a","name":"A","version_id":"v","preset":preset,"duration_ms":1000,"seed":7});
+        let wav = crate::synth::render(&x);
+        assert_eq!(wav.len(), 48044);
+        assert_eq!(wav, crate::synth::render(&x));
+        assert!(wav[44..].iter().any(|n| *n != 0));
+        assert_eq!(&wav[48042..], &[0, 0]);
+        let mut bad = x;
+        bad["notes"] = json!([]);
+        assert!(crate::studio::validate(&json!({"items":[bad]})).is_err());
+    }
+}
+
+#[test]
+fn studio_approved_mock_group_tracks_async_outcome_and_same_id() {
+    let mut f = Fixture::new();
+    generation_setup(&mut f, 3, 60);
+    let mut jobs = vec![];
+    for id in ["one-a", "one-b"] {
+        let mut job = generation_request(id);
+        job.as_object_mut().unwrap().remove("project_id");
+        job["asset_id"] = json!("common");
+        job["version_id"] = json!(id);
+        jobs.push(json!({"type":"eleven","job":job}));
+    }
+    let c = json!({"project_id":"one","batch_id":"pair","items":jobs});
+    assert_eq!(f.run("studio.submit", c.clone())["ok"], true);
+    crate::studio::process(&mut f.store, |q| q.contains("40 credits")).unwrap();
+    assert_eq!(
+        f.run("studio.submit", c.clone())["data"]["state"],
+        "running"
+    );
+    let before = crate::provider::mock_posts();
+    for _ in 0..2 {
+        assert!(crate::generation::tick(&mut f.store).unwrap());
+    }
+    let result = f.run("studio.submit", c);
+    assert_eq!(result["data"]["state"], "completed", "{result}");
+    assert_eq!(crate::provider::mock_posts(), before + 2);
+    assert_eq!(crate::generation::pending(&f.store), 0);
+}

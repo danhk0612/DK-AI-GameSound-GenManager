@@ -1,4 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#[path = "gui/codex.rs"]
+mod codex;
 use serde_json::{json, Value};
 
 #[tauri::command]
@@ -20,7 +22,10 @@ async fn local_query(command: Value) -> Value {
 #[tauri::command]
 async fn library_write(command: Value) -> Value {
     match command["op"].as_str() {
-        Some("project.create" | "asset.import") => dk_gamesound::request(command).await,
+        Some(
+            "project.create" | "asset.import" | "asset.candidate" | "asset.selected.set"
+            | "studio.submit" | "audio.submit" | "audio.tools.set",
+        ) => dk_gamesound::request(command).await,
         _ => dk_gamesound::protocol::error("unsupported_operation"),
     }
 }
@@ -122,6 +127,9 @@ async fn disconnect_connection(account_id: String) -> Value {
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
+            codex::design,
+            codex::connections,
+            codex::openai_key,
             sound_status,
             local_query,
             library_write,

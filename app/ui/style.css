@@ -51,3 +51,11 @@ pre { padding: 12px; background: #0c1727; white-space: pre-wrap; overflow-wrap: 
   nav { display: flex; flex-wrap: wrap; }
   nav button { gap: 6px; }
 }
+
+.studio fieldset {display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));align-items:end;gap:14px}
+.studio label {display:grid;gap:5px;color:var(--muted)}
+.studio .brief {grid-column:1/-1}
+.studio textarea {background:#122033;color:inherit;border:1px solid var(--edge);border-radius:5px;padding:10px;font:inherit;resize:vertical}
+.studio hr {margin:20px 0;border:0;border-top:1px solid var(--edge)}
+.studio h2 {margin:0}
+.studio button.primary {min-height:40px;margin-bottom:3px}

@@ -10,12 +10,16 @@ mod linux;
 #[cfg(target_os = "linux")]
 mod linux_provider;
 pub mod mcp;
+#[cfg(windows)]
+pub mod openai;
 pub mod protocol;
 pub mod provider;
 mod review;
 pub mod storage;
 #[cfg(test)]
 mod storage_tests;
+mod studio;
+mod synth;
 #[cfg(windows)]
 mod windows;
 

@@ -66,6 +66,50 @@ pub const COMMANDS: &[Command] = &[
         read_only: false,
     },
     Command {
+        op: "asset.candidate",
+        required: &[
+            "project_id",
+            "asset_id",
+            "version_id",
+            "name",
+            "kind",
+            "source_path",
+            "source_note",
+        ],
+        optional: &["parent_version_id"],
+        read_only: false,
+    },
+    Command {
+        op: "asset.selected.get",
+        required: &["project_id", "asset_id"],
+        optional: &[],
+        read_only: true,
+    },
+    Command {
+        op: "asset.selected.set",
+        required: &["project_id", "asset_id", "version_id"],
+        optional: &[],
+        read_only: false,
+    },
+    Command {
+        op: "studio.submit",
+        required: &["project_id", "batch_id", "items"],
+        optional: &[],
+        read_only: false,
+    },
+    Command {
+        op: "studio.get",
+        required: &["project_id", "batch_id"],
+        optional: &[],
+        read_only: true,
+    },
+    Command {
+        op: "studio.list",
+        required: &["project_id"],
+        optional: &["after", "limit"],
+        read_only: true,
+    },
+    Command {
         op: "asset.list",
         required: &["project_id"],
         optional: &["after", "limit", "search", "kind"],
@@ -392,6 +436,7 @@ pub fn find(op: &str) -> Option<&'static Command> {
 }
 pub fn field_schema(key: &str) -> Value {
     match key {
+        "items" => crate::studio::schema(),
         "expected_sha256" => {
             json!({"type":"string","pattern":"^[a-f0-9]{64}$","minLength":64,"maxLength":64})
         }
@@ -463,6 +508,11 @@ pub fn tools() -> Vec<Value> {
             }).collect::<Vec<_>>();schema["oneOf"]=json!(choices);
         }
         let detail = match c.op {
+            "studio.submit" => "Queue 1-10 items. synth uses preset, voice uses text, evaluate uses versions and text. Paid operations require direct user approval. Poll studio.get.",
+            "studio.get" => "Read per-item status, usage and selection decisions. Never resubmit uncertain paid calls.",
+            "asset.candidate" => "Import a new candidate, including without an original. Keeps external file intact.",
+            "asset.selected.get" => "Read the currently selected version and verified local path.",
+            "asset.selected.set" => "Select a ready version without changing game files.",
             "review.submit" => "Freeze a ready candidate with expected SHA-256 and optional requirement/analysis evidence for review. Same ID/request returns the existing record, including withdrawn. Pending is never approval.",
             "review.get" => "Read an immutable submission snapshot and current pending/withdrawn state. Does not verify current files; use review.check.",
             "review.list" => "Page project review summaries in ID order; optionally filter pending/withdrawn or asset/version. Forward next_after unchanged.",
@@ -474,7 +524,7 @@ pub fn tools() -> Vec<Value> {
         json!({"name":format!("sound_{}",c.op.replace('.',"_")),
             "description":format!("{}: {}",c.op,detail),
             "inputSchema":schema,
-            "annotations":{"readOnlyHint":c.read_only,"destructiveHint":false,"idempotentHint":!matches!(c.op,"job.cancel"),"openWorldHint":matches!(c.op,"account.refresh"|"voice.list"|"voice.get"|"voice.settings"|"model.list"|"job.submit")}})
+            "annotations":{"readOnlyHint":c.read_only,"destructiveHint":false,"idempotentHint":!matches!(c.op,"job.cancel"),"openWorldHint":matches!(c.op,"account.refresh"|"voice.list"|"voice.get"|"voice.settings"|"model.list"|"job.submit"|"studio.submit")}})
     }).collect()
 }
 
@@ -512,6 +562,10 @@ pub fn validate(command: &Value) -> Result<(), &'static str> {
         let Some(value) = object.get(*key) else {
             continue;
         };
+        if *key == "items" {
+            crate::studio::validate(command)?;
+            continue;
+        }
         if [
             "sample_rate",
             "channels",
