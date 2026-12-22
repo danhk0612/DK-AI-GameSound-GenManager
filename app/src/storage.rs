@@ -1,3 +1,4 @@
+mod library;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -201,7 +202,7 @@ impl Store {
         if marker["project_id"] != id {
             return Err(Error("invalid_project_marker"));
         }
-        let db = database(&root.join("project.sqlite3"), SCHEMA, false, 1)?;
+        let db = database(&root.join("project.sqlite3"), SCHEMA, false, 2)?;
         db.execute_batch("CREATE TABLE IF NOT EXISTS asset_selection(
           asset_id TEXT PRIMARY KEY,version_id TEXT NOT NULL,chosen_by TEXT NOT NULL,reason TEXT NOT NULL,
           revision INTEGER NOT NULL, FOREIGN KEY(asset_id,version_id) REFERENCES versions(asset_id,id));")?;
@@ -251,7 +252,13 @@ impl Store {
         for name in ["originals", "candidates", "imports"] {
             directory(&root.join(name))?;
         }
-        let db = database(&root.join("project.sqlite3"), SCHEMA, true, 1)?;
+        let fresh = !root.join("project.sqlite3").exists();
+        let mut db = database(&root.join("project.sqlite3"), SCHEMA, true, 2)?;
+        if fresh {
+            let tx = db.transaction()?;
+            library::init(&root, &tx)?;
+            tx.commit()?;
+        }
         db.execute(
             "INSERT INTO events(op,entity_id) VALUES('project.create',?1)",
             [id],
@@ -291,10 +298,13 @@ impl Store {
             return list(&self.catalog,"SELECT id,name FROM projects WHERE id>?1 AND instr(lower(name),lower(?2))>0 ORDER BY id LIMIT ?3",c,&[],&["project_id","name"]);
         }
         let (root, mut db) = self.project(text(c, "project_id"))?;
+        if op.starts_with("library.") {
+            return library::command(&self.catalog, &root, &mut db, c);
+        }
         match op {
             "project.get"=>{
                 let name:String=self.catalog.query_row("SELECT name FROM projects WHERE id=?1",[text(c,"project_id")],|r|r.get(0))?;
-                Ok(json!({"project_id":c["project_id"],"name":name,"schema_version":1}))
+                Ok(json!({"project_id":c["project_id"],"name":name,"schema_version":library::schema(&db)?}))
             },
             "asset.selected.get"=>crate::studio::selected(&root,&db,c),
             "asset.selected.set"=>crate::studio::select(&root,&db,c,"user_or_client","",None),
@@ -303,6 +313,8 @@ impl Store {
                 if self.catalog.query_row("SELECT EXISTS(SELECT 1 FROM generation_jobs WHERE project_id=?1 AND asset_id=?2 AND version_id=?3)",params![text(c,"project_id"),text(c,"asset_id"),text(c,"version_id")],|r|r.get::<_,bool>(0))?{return Err(Error("generation_target_reserved"));}
                 if op=="asset.candidate" {import_generated(&root,&mut db,c)} else {import(&root,&mut db,c)}
             },
+            "asset.list" if library::schema(&db)?==2 => library::assets(&db,c),
+            "asset.list" if c.get("folder").is_some() || c.get("tag").is_some() => Err(Error("library_migration_required")),
             "asset.list"=>list(&db,"SELECT id,name,kind FROM assets WHERE id>?1 AND instr(lower(name),lower(?2))>0 AND (?4='' OR kind=?4) ORDER BY id LIMIT ?3",c,&[text(c,"kind")],&["asset_id","name","kind"]),
             "asset.versions"=>list(&db,"SELECT id,parent_id,role,state,sha256,bytes,extension,source_note FROM versions WHERE id>?1 AND ?2='' AND asset_id=?4 ORDER BY id LIMIT ?3",c,&[text(c,"asset_id")],&["version_id","parent_version_id","role","state","sha256","bytes","extension","source_note"]),
             "asset.file"=>file_info(&root,&db,text(c,"asset_id"),text(c,"version_id")),
@@ -466,6 +478,7 @@ pub(crate) fn hash_file(path: &Path) -> Result<(String, u64)> {
 }
 
 fn version_paths(
+    db: &Connection,
     root: &Path,
     asset: &str,
     version: &str,
@@ -483,25 +496,30 @@ fn version_paths(
     {
         return Err(Error("invalid_version_metadata"));
     }
-    let directory_name = if role == "original" {
-        "originals"
+    let final_path = if library::schema(db)? == 2 {
+        library::path(db, root, asset, version, role, extension, create)?
     } else {
-        "candidates"
+        let directory_name = if role == "original" {
+            "originals"
+        } else {
+            "candidates"
+        };
+        let base = root.join(directory_name);
+        no_link(&base)?;
+        let folder = base.join(asset);
+        no_link(&folder)?;
+        if create {
+            directory(&folder)?;
+        }
+        let folder = folder.join(version);
+        no_link(&folder)?;
+        if create {
+            directory(&folder)?;
+        }
+        let final_path = folder.join(format!("source.{extension}"));
+        no_link(&final_path)?;
+        final_path
     };
-    let base = root.join(directory_name);
-    no_link(&base)?;
-    let folder = base.join(asset);
-    no_link(&folder)?;
-    if create {
-        directory(&folder)?;
-    }
-    let folder = folder.join(version);
-    no_link(&folder)?;
-    if create {
-        directory(&folder)?;
-    }
-    let final_path = folder.join(format!("source.{extension}"));
-    no_link(&final_path)?;
     let imports = root.join("imports");
     no_link(&imports)?;
     let staging = imports.join(asset);
@@ -628,7 +646,7 @@ fn import_role(root: &Path, db: &mut Connection, c: &Value, generated: bool) -> 
         event(&tx, "asset.import.started", version)?;
         tx.commit()?;
     }
-    let (staging, final_path) = version_paths(root, asset, version, &role, &extension, true)?;
+    let (staging, final_path) = version_paths(db, root, asset, version, &role, &extension, true)?;
     if final_path.exists() {
         finish(root, db, asset, version)?;
         return file_info(root, db, asset, version);
@@ -671,7 +689,7 @@ fn finish(root: &Path, db: &mut Connection, asset: &str, version: &str) -> Resul
         params![asset, version],
         |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
     )?;
-    let (staging, final_path) = version_paths(root, asset, version, &role, &ext, true)?;
+    let (staging, final_path) = version_paths(db, root, asset, version, &role, &ext, true)?;
     let candidate = if final_path.exists() {
         &final_path
     } else {
@@ -712,7 +730,7 @@ pub(crate) fn file_info(root: &Path, db: &Connection, asset: &str, version: &str
     if state != "ready" {
         return Err(Error("version_not_ready"));
     }
-    let (_, file) = version_paths(root, asset, version, &role, &ext, false)?;
+    let (_, file) = version_paths(db, root, asset, version, &role, &ext, false)?;
     if hash_file(&file)? != (sha.clone(), bytes) {
         return Err(Error("asset_integrity_mismatch"));
     }

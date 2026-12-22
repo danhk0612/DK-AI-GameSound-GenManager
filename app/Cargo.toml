@@ -1,6 +1,6 @@
 [package]
 name = "dk-gamesound"
-version = "0.11.0"
+version = "0.12.0"
 license = "MIT"
 edition = "2021"
 build = "build.rs"
@@ -29,7 +29,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 
 [target.'cfg(windows)'.dependencies]
 tungstenite = { version = "0.28", features = ["native-tls"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Credentials", "Win32_Networking_WinHttp", "Win32_System_Threading", "Win32_System_Memory", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Credentials", "Win32_Networking_WinHttp", "Win32_System_Threading", "Win32_System_Memory", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging", "Win32_UI_Controls_Dialogs", "Win32_UI_Shell_Common", "Win32_System_Com"] }
 
 [build-dependencies]
 tauri-build = { version = "2", optional = true }

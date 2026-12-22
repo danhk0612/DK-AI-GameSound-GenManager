@@ -23,8 +23,18 @@ async fn local_query(command: Value) -> Value {
 async fn library_write(command: Value) -> Value {
     match command["op"].as_str() {
         Some(
-            "project.create" | "asset.import" | "asset.candidate" | "asset.selected.set"
-            | "studio.submit" | "audio.submit" | "audio.tools.set",
+            "project.create"
+            | "asset.import"
+            | "asset.candidate"
+            | "asset.selected.set"
+            | "studio.submit"
+            | "audio.submit"
+            | "audio.tools.set"
+            | "library.migrate"
+            | "library.folder"
+            | "library.set"
+            | "library.relink"
+            | "library.relink_group",
         ) => dk_gamesound::request(command).await,
         _ => dk_gamesound::protocol::error("unsupported_operation"),
     }
@@ -124,12 +134,72 @@ async fn disconnect_connection(account_id: String) -> Value {
     }
 }
 
+#[tauri::command]
+fn choose_path(window: tauri::Window, folder: bool) -> Result<Option<String>, String> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::{
+            System::Com::CoTaskMemFree,
+            UI::{Controls::Dialogs::*, Shell::*},
+        };
+        let owner = window.hwnd().map_err(|_| "window_unavailable")?.0;
+        let mut path = vec![0u16; 32768];
+        // The synchronous command runs on the GUI thread. Keep all UTF-16 buffers
+        // alive until the modal system dialog has returned.
+        if folder {
+            let mut name = [0u16; 260];
+            let title: Vec<_> = "프로젝트를 저장할 폴더 선택\0".encode_utf16().collect();
+            let info = BROWSEINFOW {
+                hwndOwner: owner,
+                pszDisplayName: name.as_mut_ptr(),
+                lpszTitle: title.as_ptr(),
+                ulFlags: BIF_RETURNONLYFSDIRS | BIF_EDITBOX | BIF_NEWDIALOGSTYLE,
+                ..Default::default()
+            };
+            unsafe {
+                let selected = SHBrowseForFolderW(&info);
+                if selected.is_null() {
+                    return Ok(None);
+                }
+                let ok = SHGetPathFromIDListEx(selected, path.as_mut_ptr(), path.len() as u32, 0);
+                CoTaskMemFree(selected.cast());
+                if ok == 0 {
+                    return Err("folder_unavailable".into());
+                }
+            }
+        } else {
+            let filter: Vec<_> = "오디오 파일\0*.wav;*.mp3;*.ogg;*.opus;*.m4a;*.aac;*.flac\0\0"
+                .encode_utf16()
+                .collect();
+            let mut info = OPENFILENAMEW {
+                lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
+                hwndOwner: owner,
+                lpstrFilter: filter.as_ptr(),
+                lpstrFile: path.as_mut_ptr(),
+                nMaxFile: path.len() as u32,
+                Flags: OFN_NOCHANGEDIR | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST,
+                ..Default::default()
+            };
+            if unsafe { GetOpenFileNameW(&mut info) } == 0 {
+                return Ok(None);
+            }
+        }
+        let end = path.iter().position(|&c| c == 0).unwrap_or(path.len());
+        return String::from_utf16(&path[..end])
+            .map(Some)
+            .map_err(|_| "invalid_path".into());
+    }
+    #[cfg(not(windows))]
+    Err("windows_required".into())
+}
+
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             codex::design,
             codex::connections,
             codex::openai_key,
+            choose_path,
             sound_status,
             local_query,
             library_write,

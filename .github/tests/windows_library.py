@@ -54,20 +54,16 @@ def main():
                 project_form.get_by_label("프로젝트 이름").fill("게임 테스트")
                 project_form.get_by_label("프로젝트 ID").fill("gui-ci")
                 project_form.get_by_label("작업공간 경로").fill(str(root))
-                project_form.get_by_role("button").click()
+                project_form.get_by_role("button", name="프로젝트 만들기").click()
                 page.get_by_text("원본 가져오기", exact=True).click()
                 asset_form = page.locator("form").filter(has=page.get_by_role("button", name="원본 등록"))
                 for label, value in [("파일 경로", str(source)), ("표시 이름", "효과음"), ("자산 ID", "hit"), ("출처", "CI fixture")]:
                     asset_form.get_by_label(label).fill(value)
-                asset_form.get_by_role("button").click()
-                page.get_by_role("button", name="효과음").click()
-                page.locator('section[aria-label="사운드"] select').filter(has=page.locator('option[value="original"]')).select_option("original")
-                page.get_by_role("button", name="선택 버전 불러오기").click()
+                asset_form.get_by_role("button", name="원본 등록").click()
+                page.locator('section[aria-label="사운드"]').get_by_role("button", name="원본 듣기").click()
                 audio = page.locator("audio")
-                expect(audio).to_be_visible()
+                expect(page.locator(".ls-player")).to_be_visible()
                 expect(audio).to_have_js_property("duration", 1)
-                audio.focus()
-                audio.press("Space")
                 expect(audio).to_have_js_property("ended", True, timeout=10000)
                 command = {"protocol_version": 1, "op": "asset.file", "project_id": "gui-ci",
                            "asset_id": "hit", "version_id": "original"}
@@ -78,6 +74,26 @@ def main():
                 for screen in ["검토 기록", "연결 설정", "라이브러리"]:
                     page.locator("nav button").filter(has_text=screen).click()
                     expect(page.get_by_role("heading", level=1)).to_have_text(screen)
+                page.locator("nav button").filter(has_text="음원 제작").click()
+                desk = page.locator(".mix-desk")
+                desk.locator('input[name="name"]').fill("대검 휘두르기")
+                desk.locator('select[name="preset"]').select_option("impact")
+                desk.locator('input[name="duration_ms"]').fill("800")
+                desk.locator('input[name="count"]').fill("3")
+                desk.get_by_role("button", name="제작 요청", exact=True).click()
+                expect(desk.locator(".ls-row")).to_have_count(3, timeout=15000)
+                desk.get_by_role("button", name="후보 2 듣기", exact=True).click()
+                expect(audio).to_have_js_property("duration", 0.8)
+                desk.locator(".ls-row").nth(1).get_by_role("button", name="대표 지정").click()
+                expect(desk.locator(".ls-row").nth(1)).to_contain_text("✓ 대표")
+                chosen_asset = desk.locator('input[name="asset"]').input_value()
+                selected = {"protocol_version": 1, "op": "asset.selected.get", "project_id": "gui-ci",
+                            "asset_id": chosen_asset}
+                response = subprocess.run([cli, "request"], input=json.dumps(selected).encode(), env=env,
+                                          capture_output=True, check=True, timeout=20)
+                chosen = json.loads(response.stdout)["data"]
+                assert chosen["version_id"].endswith("-2")
+                assert hashlib.sha256(Path(chosen["path"]).read_bytes()).hexdigest() == chosen["sha256"]
                 print("Passed real WebView2 project creation, import, shared CLI hash, WAV decode and navigation")
         finally:
             if gui.poll() is None:

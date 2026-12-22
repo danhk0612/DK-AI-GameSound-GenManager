@@ -1,5 +1,9 @@
 # 개발 Task
 
+## v0.12.0 제작 스튜디오 · 2026-12-22
+
+[개발 계획 1~10](docs/STUDIO_012.md)을 로컬 개발본에 구현했다. Windows 실행·복원·통합 확인 결과는 [현재 상태](CURRENT_STATE.md)에 기록했다. Codex의 직접 승인 증빙이 없어 Windows 확인 창을 사용한다. 라이브 유료 생성, 청감과 사용성 판단은 [일괄 확인 목록](docs/STUDIO_CHECK.md)으로 모았다. 후속 요청에 따라 [v0.12.0](https://github.com/danhk0612/DK-AI-GameSound-GenManager/releases/tag/v0.12.0)을 Windows x64 포터블 ZIP과 SHA-256으로 배포한다. 게임 적용은 포함하지 않는다.
+
 ## 현재 개발 목표 · 로컬 제작과 AI 연동
 
 [상세 계획](docs/SOUND_PLAN.md)에 따라 Windows 개발본을 구현했다. 원본 없는 후보, 대표 버전, 공통 제작 큐, 내장 합성, 외부 파일 등록, Codex 양방향 연결, OpenAI 음성·평가, ElevenLabs 승인 경로를 포함한다. 실제 게임 적용과 자동 재제작은 범위 밖이다.

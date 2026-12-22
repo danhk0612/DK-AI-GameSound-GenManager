@@ -1,0 +1,184 @@
+.mix-desk {
+  display: grid;
+  grid-template-columns: minmax(290px, 2fr) minmax(0, 3fr);
+  gap: 16px;
+  align-items: start;
+}
+.mix-desk section {
+  min-width: 0;
+  margin: 0;
+}
+.mix-desk h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.mix-setup form,
+.mix-setup fieldset,
+.mix-setup form details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.mix-setup fieldset {
+  margin-top: 16px;
+}
+.mix-setup fieldset label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  font-size: 13px;
+  margin: 0;
+  min-width: 0;
+}
+.mix-setup :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  box-sizing: border-box;
+}
+.mix-desk :is(button, summary) {
+  font-size: 13px;
+}
+.mix-desk summary {
+  cursor: pointer;
+  color: var(--muted);
+  padding: 6px 0;
+}
+.mix-desk summary:hover {
+  color: var(--accent);
+}
+.mix-setup details[open] > label {
+  margin: 8px 0;
+}
+.mix-setup textarea {
+  resize: vertical;
+  line-height: 1.55;
+}
+.mix-desk .note {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0;
+  line-height: 1.6;
+}
+.mix-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: end;
+}
+.mix-field button {
+  padding: 8px 12px;
+  margin: 0;
+  color: var(--muted);
+}
+.mix-field [aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.mix-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.mix-row,
+.mix-history {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mix-history {
+  width: 100%;
+  margin-top: 8px;
+}
+.mix-history small {
+  color: var(--muted);
+}
+.mix-empty {
+  padding: 64px 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+}
+.mix-empty strong {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 16px;
+}
+.mix-results pre {
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 230px;
+  font-size: 12px;
+}
+.mix-item {
+  border-top: 1px solid var(--edge);
+  padding: 4px 0;
+}
+@media (max-width: 900px) {
+  .mix-desk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.mix-setup fieldset label.mix-side,
+.mix-setup .mix-field label {
+  grid-template-columns: 70px minmax(0, 1fr);
+  align-items: center;
+}
+.mix-setup .mix-field button {
+  font-size: 12px;
+  align-self: center;
+}
+.mix-setup form details {
+  display: block;
+}
+.mix-setup details .mix-field {
+  margin: 8px 0;
+}
+.mix-setup .mix-field {
+  align-items: center;
+}
+.mix-results .mix-item details {
+  margin: 2px 0;
+}
+.mix-results .mix-item:empty {
+  display: none;
+}
+.mix-results .mix-item summary {
+  color: var(--accent);
+}
+.mix-results .mix-item summary:hover {
+  text-decoration: underline;
+}
+
+@media (min-width: 901px) and (max-height: 800px) {
+  .mix-desk .mix-setup {
+    padding: 14px 16px;
+  }
+  .mix-setup fieldset {
+    margin-top: 10px;
+    gap: 6px;
+  }
+  .mix-setup :is(input, select, textarea) {
+    padding: 6px 8px;
+  }
+  .mix-setup .mix-field button {
+    padding: 6px 10px;
+  }
+  .mix-setup summary {
+    padding: 2px 0;
+  }
+  .mix-setup fieldset label {
+    gap: 4px;
+  }
+  .mix-setup textarea {
+    height: 52px;
+  }
+}

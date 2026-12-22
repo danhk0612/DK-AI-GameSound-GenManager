@@ -63,13 +63,13 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force artifact | Out-Null
           Copy-Item target/release/dk-sound-*.exe artifact
-          Copy-Item START_HERE.md,../docs/STUDIO_CHECK.md,../docs/SOUND_PLAN.md artifact
+          Copy-Item START_HERE.md,../docs/STUDIO_CHECK.md,../docs/SOUND_PLAN.md,../docs/STUDIO_012.md,../ARCHITECTURE.md artifact
           python ../.github/release/samples.py
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & ./target/release/dk-sound-cli.exe schema | Set-Content artifact/tools.json -Encoding utf8NoBOM
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $schema = Get-Content artifact/tools.json -Raw | ConvertFrom-Json
-          if ($schema.tools.Count -lt 1) { throw "Empty CLI schema" }
+          if ($schema.tools.Count -ne 59) { throw "Unexpected CLI schema" }
           Copy-Item ../LICENSE artifact
           Copy-Item ../README.md artifact
           python ../.github/release/notices.py
@@ -130,7 +130,7 @@ jobs:
           python automation/ci_linux_smoke.py --bin-dir target/debug --ffmpeg /usr/bin/ffmpeg --ffprobe /usr/bin/ffprobe
           python automation/ci_linux_session_smoke.py --bin-dir target/debug
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release v0.11.0]')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[release v0.12.0]')
     needs: [build, linux-headless]
     runs-on: ubuntu-latest
     permissions:
@@ -149,9 +149,9 @@ jobs:
           set -euo pipefail
           test "$(tr -d '\r\n' < source-sha.txt)" = "$GITHUB_SHA"
           sed 's/\r$//' SHA256SUMS.txt | sha256sum --strict -c -
-          for file in dk-sound-{gui,cli,mcp,engine}.exe README.md LICENSE tools.json THIRD-PARTY-NOTICES.txt; do test -s "$file"; done
-          archive=DK-AI-GameSound-GenManager-v0.11.0-windows-x64.zip
+          for file in dk-sound-{gui,cli,mcp,engine}.exe README.md START_HERE.md STUDIO_CHECK.md STUDIO_012.md Samples/recipes.json LICENSE tools.json THIRD-PARTY-NOTICES.txt; do test -s "$file"; done
+          archive=DK-AI-GameSound-GenManager-v0.12.0-windows-x64.zip
           zip -qr "../$archive" .
           cd ..
           sha256sum "$archive" > "$archive.sha256"
-          gh release create v0.11.0 "$archive" "$archive.sha256" --target "$GITHUB_SHA" --title "DK AI GameSound GenManager v0.11.0 · Windows x64" --notes "Windows x64 포터블 버전입니다. ZIP을 모두 풀고 dk-sound-gui.exe를 실행하세요. 내장 합성, Codex CLI 양방향 연동, OpenAI 음성 및 비교 평가, 외부 후보 등록, 대표 버전 조회를 추가했습니다. Samples 폴더에서 예시 6개를 들어볼 수 있습니다. 기존 데이터 경로와 실행 파일 이름을 유지합니다. 업데이트 전 기존 엔진을 종료하세요. 유료 서비스는 별도 키와 Windows 승인이 필요하며 이번 버전에서 실결제 검증은 하지 않았습니다."
+          gh release create v0.12.0 "$archive" "$archive.sha256" --target "$GITHUB_SHA" --title "DK AI GameSound GenManager v0.12.0 · Windows x64" --notes "Windows x64 포터블 버전입니다. 프로젝트 홈, 자연어와 직접 설정, 파형 및 A/B 비교, 합성 음색과 페이드 편집, 실제 폴더와 태그, 파일 재연결과 중단 작업 복구를 제공합니다. 업데이트 전 이전 엔진을 종료하고 기존 데이터를 별도 백업하세요. ZIP을 새 폴더에 모두 풀고 dk-sound-gui.exe를 실행하세요. 기존 프로젝트는 Windows에서 확인한 뒤 백업하고 전환합니다. 전환된 파일은 구버전에서 바로 읽을 수 없으며, 외부 도구에서는 ID로 새 경로를 다시 조회해야 합니다. Samples 폴더에 음원 6개와 제작 설정이 있습니다. 유료 API에는 별도 키와 사용자 승인이 필요하며 실제 과금은 검증하지 않았습니다."
