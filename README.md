@@ -2,11 +2,11 @@
 
 게임 효과음, 환경음, BGM, 캐릭터 대사를 만들고 프로젝트별로 비교·관리하는 Windows 프로그램입니다. GUI에서 선택한 대표 버전을 Codex나 다른 AI가 CLI·MCP로 바로 조회할 수 있습니다.
 
-**[기존 공개판 v0.11.0 다운로드](https://github.com/danhk0612/DK-AI-GameSound-GenManager/releases/download/v0.11.0/DK-AI-GameSound-GenManager-v0.11.0-windows-x64.zip)** · [v0.11.0 릴리스와 SHA-256](https://github.com/danhk0612/DK-AI-GameSound-GenManager/releases/tag/v0.11.0)
+**[Windows x64 포터블 ZIP 다운로드](https://github.com/danhk0612/DK-AI-GameSound-GenManager/releases/download/v0.12.0/DK-AI-GameSound-GenManager-v0.12.0-windows-x64.zip)** · [v0.12.0 릴리스와 SHA-256](https://github.com/danhk0612/DK-AI-GameSound-GenManager/releases/tag/v0.12.0)
 
-## v0.12.0 개발본에서 첫 효과음 만들기
+## v0.12.0에서 첫 효과음 만들기
 
-아래 안내는 [제작 스튜디오 개발본](docs/STUDIO_012.md)에 해당합니다. 기존 공개판에서는 해당 ZIP에 포함된 시작 안내를 참고하세요.
+**기존 사용자**는 이전 엔진을 종료하고 프로젝트와 카탈로그를 별도 백업한 뒤 새 폴더에 압축을 푸세요. [저장 구조 전환 및 구버전 복원 안내](docs/T01_LOCAL_LIBRARY.md)를 먼저 확인하세요.
 
 1. Windows에서 같은 버전의 네 실행 파일을 한 폴더에 두고 **dk-sound-gui.exe**를 실행합니다. GUI에는 WebView2 Runtime이 필요합니다.
 2. **프로젝트 홈 → 새 프로젝트**에서 이름과 작업공간 폴더를 지정합니다. 프로젝트 ID는 자동으로 제안됩니다.
@@ -69,7 +69,7 @@ codex mcp add dk-gamesound -- "C:\Tools\DKGameSound\dk-sound-mcp.exe"
 | 외부 후보 등록 | `asset.candidate` | `sound_asset_candidate` |
 | 대표 선택·조회 | `asset.selected.set`, `asset.selected.get` | `sound_asset_selected_set`, `sound_asset_selected_get` |
 
-`validate`는 오프라인으로 요청 형식을 검사하고 `request`는 요청을 실행합니다. 한 묶음에 1~10개 작업을 담을 수 있습니다. 응답이 끊기면 새 요청을 만들기 전에 같은 `batch_id`로 상태를 조회하세요. 개발본의 59개 도구는 개발 ZIP의 `tools.json`에 있습니다.
+`validate`는 오프라인으로 요청 형식을 검사하고 `request`는 요청을 실행합니다. 한 묶음에 1~10개 작업을 담을 수 있습니다. 응답이 끊기면 새 요청을 만들기 전에 같은 `batch_id`로 상태를 조회하세요. 59개 도구의 명세는 ZIP의 `tools.json`에 있습니다.
 
 > AI 지시 예시 — 프로젝트 demo에서 검격 효과음 후보 3개를 내장 합성으로 만들어 줘. 작업 ID와 버전 ID를 알려주고, 내가 대표를 고르면 그 파일의 경로와 해시를 조회해 줘. 게임 파일은 그대로 둬.
 

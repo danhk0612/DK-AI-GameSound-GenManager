@@ -1,4 +1,4 @@
-# DK AI GameSound GenManager v0.12.0 개발본
+# DK AI GameSound GenManager v0.12.0
 
 Windows에서 게임 음원을 제작하고 후보를 관리한다. [시작 안내](START_HERE.md)와 [전체 사용 예시](../README.md)를 참고한다. GUI와 외부 AI는 같은 프로젝트, 작업 큐와 대표 버전을 사용한다. 게임 리소스 배치와 코드 연결은 사용자 또는 연결된 AI가 맡는다.
 
@@ -11,7 +11,7 @@ Windows에서 게임 음원을 제작하고 후보를 관리한다. [시작 안�
 - `asset.selected.set`으로 대표 버전을 지정하고 `asset.selected.get`으로 검증된 경로와 해시를 조회한다. GPT 비교 평가를 요청하면 추천 후보를 대표로 지정한다. 사용자는 언제든 바꿀 수 있다.
 - OpenAI API와 ElevenLabs의 키는 Windows 자격 증명 관리자에 분리 저장한다. 유료 제작·평가 전 Windows 승인 창이 열린다. 키와 요청·크레딧 한도만으로는 유료 작업이 실행되지 않는다. [제작 계약과 제약](../ARCHITECTURE.md)을 참고한다.
 
-[전체 명령·입력·저장·중단 복구 계약](../docs/T01_LOCAL_LIBRARY.md)을 따른다. 다운로드한 개발 ZIP에는 같은 내용을 `LOCAL_LIBRARY.md`로 동봉한다. T02 계약은 `GENERATION.md`, T03 계약은 `AUDIO.md`, T04 비동기 계약은 `ASYNC_AUDIO.md`로 동봉한다. 검토/이력 계약은 `REVIEW.md`다.
+[전체 명령·입력·저장·중단 복구 계약](../docs/T01_LOCAL_LIBRARY.md)을 따른다. 다운로드한 배포 ZIP에는 같은 내용을 `LOCAL_LIBRARY.md`로 동봉한다. T02 계약은 `GENERATION.md`, T03 계약은 `AUDIO.md`, T04 비동기 계약은 `ASYNC_AUDIO.md`로 동봉한다. 검토/이력 계약은 `REVIEW.md`다.
 
 ## 빠른 시작
 
@@ -48,11 +48,11 @@ CLI stdout은 JSON 한 개이며 성공 exit 0/오류 exit 1이다. schema는 �
 
 ## JSON 작업 정의 자동화
 
-[선택형 Python 클라이언트와 예제](../docs/T04_AUTOMATION.md)는 원본 등록→후보 import/편집→선택 검사→검토 제출을 CLI 또는 MCP로 연결한다. Python 3.11+ 표준 라이브러리만 사용하며 핵심 프로그램에는 Python이 필요 없다. `dk-sound-cli validate`로 모든 공통 요청의 문법을 엔진 없이 검사한 후 실행한다. `--validate-only`는 등록 없이 이 검사만 수행한다. 중단 시 작업 ID를 대조하고, 실패/취소/중단 작업을 새 ID로 자동 반복하지 않는다. 개발 ZIP에는 `AUTOMATION.md`와 `automation/`을 동봉한다.
+[선택형 Python 클라이언트와 예제](../docs/T04_AUTOMATION.md)는 원본 등록→후보 import/편집→선택 검사→검토 제출을 CLI 또는 MCP로 연결한다. Python 3.11+ 표준 라이브러리만 사용하며 핵심 프로그램에는 Python이 필요 없다. `dk-sound-cli validate`로 모든 공통 요청의 문법을 엔진 없이 검사한 후 실행한다. `--validate-only`는 등록 없이 이 검사만 수행한다. 중단 시 작업 ID를 대조하고, 실패/취소/중단 작업을 새 ID로 자동 반복하지 않는다. 배포 ZIP에는 `AUTOMATION.md`와 `automation/`을 동봉한다.
 
 ## 여러 사운드 자동화
 
-[batch 사용법](../docs/T04_BATCH.md)의 `automation/sound_batch.py`와 `local-batch.json`으로 최대 32개 작업을 묶는다. 전체 입력/ID 충돌을 먼저 검사하고 순차 실행하며 항목별 JSON/JSONL 결과를 반환한다. `--only`로 항목을 선택해 기존 ID로 대조할 수 있다. `--keep-going`도 결과 불확실 오류에서는 중단한다. UI/게임 적용을 추가하지 않는다. 개발 ZIP에는 `BATCH.md`를 포함한다.
+[batch 사용법](../docs/T04_BATCH.md)의 `automation/sound_batch.py`와 `local-batch.json`으로 최대 32개 작업을 묶는다. 전체 입력/ID 충돌을 먼저 검사하고 순차 실행하며 항목별 JSON/JSONL 결과를 반환한다. `--only`로 항목을 선택해 기존 ID로 대조할 수 있다. `--keep-going`도 결과 불확실 오류에서는 중단한다. UI/게임 적용을 추가하지 않는다. 배포 ZIP에는 `BATCH.md`를 포함한다.
 
 ## MCP stdio 설정
 
