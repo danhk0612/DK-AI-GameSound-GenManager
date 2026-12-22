@@ -52,6 +52,48 @@ pub const COMMANDS: &[Command] = &[
         read_only: false,
     },
     Command {
+        op: "library.status",
+        required: &["project_id"],
+        optional: &[],
+        read_only: true,
+    },
+    Command {
+        op: "library.migrate",
+        required: &["project_id"],
+        optional: &[],
+        read_only: false,
+    },
+    Command {
+        op: "library.folder",
+        required: &["project_id", "folder"],
+        optional: &[],
+        read_only: false,
+    },
+    Command {
+        op: "library.set",
+        required: &["project_id", "asset_id", "folder", "tags"],
+        optional: &[],
+        read_only: false,
+    },
+    Command {
+        op: "library.scan",
+        required: &["project_id"],
+        optional: &["after", "limit"],
+        read_only: true,
+    },
+    Command {
+        op: "library.relink_group",
+        required: &["project_id"],
+        optional: &[],
+        read_only: false,
+    },
+    Command {
+        op: "library.relink",
+        required: &["project_id", "asset_id", "version_id", "path"],
+        optional: &[],
+        read_only: false,
+    },
+    Command {
         op: "asset.import",
         required: &[
             "project_id",
@@ -112,7 +154,7 @@ pub const COMMANDS: &[Command] = &[
     Command {
         op: "asset.list",
         required: &["project_id"],
-        optional: &["after", "limit", "search", "kind"],
+        optional: &["after", "limit", "search", "kind", "folder", "tag"],
         read_only: true,
     },
     Command {
@@ -436,6 +478,12 @@ pub fn find(op: &str) -> Option<&'static Command> {
 }
 pub fn field_schema(key: &str) -> Value {
     match key {
+        "tags" => {
+            json!({"type":"array","maxItems":24,"uniqueItems":true,"items":{"type":"string","minLength":1,"maxLength":64}})
+        }
+        "folder" => {
+            json!({"type":"string","description":"Project folder under Sounds, e.g. 효과음/전투. Forward slashes only."})
+        }
         "items" => crate::studio::schema(),
         "expected_sha256" => {
             json!({"type":"string","pattern":"^[a-f0-9]{64}$","minLength":64,"maxLength":64})
@@ -508,6 +556,13 @@ pub fn tools() -> Vec<Value> {
             }).collect::<Vec<_>>();schema["oneOf"]=json!(choices);
         }
         let detail = match c.op {
+            "library.status" => "Check project layout and list folders. Legacy projects require interactive approval to migrate.",
+            "library.migrate" => "Open Windows confirmation for backup and layout migration. Never automatically migrate.",
+            "library.set" => "Set folder and tags. Moving changes file paths. Re-query asset.file by ID.",
+            "library.folder" => "Create a nested project folder.",
+            "library.scan" => "Check files, offer relative paths for verified matches. Forward next_after.",
+            "library.relink_group" => "Rescan and reconnect missing files with unique one-to-one matches after Windows confirmation.",
+            "library.relink" => "Reconnect a matching file only after user confirmation. Use a relative match returned by library.scan.",
             "studio.submit" => "Queue 1-10 items. synth uses preset, voice uses text, evaluate uses versions and text. Paid operations require direct user approval. Poll studio.get.",
             "studio.get" => "Read per-item status, usage and selection decisions. Never resubmit uncertain paid calls.",
             "asset.candidate" => "Import a new candidate, including without an original. Keeps external file intact.",
@@ -524,7 +579,7 @@ pub fn tools() -> Vec<Value> {
         json!({"name":format!("sound_{}",c.op.replace('.',"_")),
             "description":format!("{}: {}",c.op,detail),
             "inputSchema":schema,
-            "annotations":{"readOnlyHint":c.read_only,"destructiveHint":false,"idempotentHint":!matches!(c.op,"job.cancel"),"openWorldHint":matches!(c.op,"account.refresh"|"voice.list"|"voice.get"|"voice.settings"|"model.list"|"job.submit"|"studio.submit")}})
+            "annotations":{"readOnlyHint":c.read_only,"destructiveHint":false,"idempotentHint":!matches!(c.op,"job.cancel"|"library.relink_group"),"openWorldHint":matches!(c.op,"account.refresh"|"voice.list"|"voice.get"|"voice.settings"|"model.list"|"job.submit"|"studio.submit")}})
     }).collect()
 }
 
@@ -562,6 +617,22 @@ pub fn validate(command: &Value) -> Result<(), &'static str> {
         let Some(value) = object.get(*key) else {
             continue;
         };
+        if *key == "tags" {
+            let tags = value.as_array().ok_or("invalid_tags")?;
+            if tags.len() > 24
+                || tags.iter().enumerate().any(|(i, t)| {
+                    !t.as_str().is_some_and(|v| {
+                        !v.is_empty()
+                            && v.len() <= 64
+                            && v.trim() == v
+                            && !v.chars().any(char::is_control)
+                    }) || tags[..i].contains(t)
+                })
+            {
+                return Err("invalid_tags");
+            }
+            continue;
+        }
         if *key == "items" {
             crate::studio::validate(command)?;
             continue;
@@ -668,7 +739,7 @@ pub fn validate(command: &Value) -> Result<(), &'static str> {
             "text" if command["generation_kind"] == "music" => 16400,
             "description" | "text" => 2048,
             "source_note" | "notes" | "reason" => 1024,
-            "workspace" | "source_path" | "ffmpeg_path" | "ffprobe_path" => 4096,
+            "workspace" | "source_path" | "path" | "ffmpeg_path" | "ffprobe_path" => 4096,
             _ => 200,
         };
         if text.len() > max || text.contains('\0') {
@@ -679,12 +750,13 @@ pub fn validate(command: &Value) -> Result<(), &'static str> {
             || *key == "after")
             && !text.is_empty()
         {
-            let parts: Vec<_> =
-                if *key == "after" && matches!(op, "project.recover" | "asset.history") {
-                    text.split(':').collect()
-                } else {
-                    vec![text]
-                };
+            let parts: Vec<_> = if *key == "after"
+                && matches!(op, "project.recover" | "asset.history" | "library.scan")
+            {
+                text.split(':').collect()
+            } else {
+                vec![text]
+            };
             if parts.len() > 2 || parts.iter().any(|s| !valid_id(s)) {
                 return Err("invalid_id");
             }

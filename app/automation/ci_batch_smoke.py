@@ -103,7 +103,7 @@ def main():
             assert continued[-1]['data']['counts']['failed'] == 1
             assert continued[-1]['ok'] is False
             assert source.read_bytes() == original
-            assert (root/'dk-gamesound-batch-ci/originals/hit/original/source.wav').read_bytes() == original
+            assert (root/'dk-gamesound-batch-ci/Sounds/효과음/hit/original/original.wav').read_bytes() == original
             print('Native real engine batch: shared source, selection, CLI/MCP parity, JSONL, fail-stop/keep-going, preservation: PASS')
         finally:
             subprocess.run([str(cli), 'shutdown'], env=env, capture_output=True, timeout=15)

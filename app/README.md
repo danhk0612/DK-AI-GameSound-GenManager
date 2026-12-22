@@ -1,6 +1,8 @@
-# DK AI GameSound GenManager v0.11.0
+# DK AI GameSound GenManager v0.12.0 개발본
 
 Windows에서 게임 음원을 제작하고 후보를 관리한다. [시작 안내](START_HERE.md)와 [전체 사용 예시](../README.md)를 참고한다. GUI와 외부 AI는 같은 프로젝트, 작업 큐와 대표 버전을 사용한다. 게임 리소스 배치와 코드 연결은 사용자 또는 연결된 AI가 맡는다.
+
+새 저장 계약은 [제작 스튜디오](../docs/STUDIO_012.md)와 [아키텍처](../ARCHITECTURE.md)를 우선한다. 기존 T01 경로 설명은 전환 이전에 해당한다.
 
 ## 제작과 채택
 

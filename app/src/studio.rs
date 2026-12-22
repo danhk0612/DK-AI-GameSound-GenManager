@@ -67,6 +67,11 @@ pub fn init(db: &Connection) -> Result<()> {
 }
 pub fn schema() -> Value {
     let mut fields = json!({"type":{"enum":["synth","voice","evaluate","eleven"]},"preset":{"enum":["click","magic","impact","wind","loop"]},"duration_ms":{"type":"integer","minimum":50,"maximum":60000},"hz":{"type":"number","minimum":20,"maximum":4000},"bpm":{"type":"integer","minimum":40,"maximum":240},"seed":{"type":"integer","minimum":0,"maximum":4294967295u64},"notes":{"type":"array","minItems":1,"maxItems":64,"items":{"type":"integer","minimum":24,"maximum":96}},"versions":{"type":"array","minItems":2,"maxItems":8,"items":catalog::field_schema("version_id")},"job":{"type":"object","description":"job.submit arguments without protocol_version, op or project_id"}});
+    fields["intensity"] = json!({"type":"integer","minimum":1,"maximum":100});
+    fields["decay"] = json!({"type":"integer","minimum":20,"maximum":300});
+    fields["texture"] = json!({"type":"integer","minimum":0,"maximum":100});
+    fields["seamless"] = json!({"type":"boolean"});
+    fields["timbre"] = json!({"enum":["pluck","bell","bass","reed"]});
     for key in [
         "asset_id",
         "version_id",
@@ -107,6 +112,11 @@ pub fn validate(c: &Value) -> std::result::Result<(), &'static str> {
                 "bpm",
                 "notes",
                 "seed",
+                "intensity",
+                "decay",
+                "texture",
+                "seamless",
+                "timbre",
             ],
             "voice" => &[
                 "version_id",
@@ -163,6 +173,19 @@ pub fn validate(c: &Value) -> std::result::Result<(), &'static str> {
             ) || !x["duration_ms"]
                 .as_u64()
                 .is_some_and(|n| (50..=60000).contains(&n))
+                || [
+                    ("intensity", 1, 100),
+                    ("decay", 20, 300),
+                    ("texture", 0, 100),
+                ]
+                .iter()
+                .any(|&(key, min, max)| {
+                    x.get(key)
+                        .is_some_and(|v| !v.as_u64().is_some_and(|n| (min..=max).contains(&n)))
+                })
+                || x.get("seamless").is_some_and(|v| !v.is_boolean())
+                || x.get("timbre")
+                    .is_some_and(|_| !matches!(s(x, "timbre"), "pluck" | "bell" | "bass" | "reed"))
                 || x.get("hz")
                     .is_some_and(|v| !v.as_f64().is_some_and(|n| (20.0..=4000.0).contains(&n)))
                 || x.get("bpm")
@@ -202,19 +225,56 @@ pub fn validate(c: &Value) -> std::result::Result<(), &'static str> {
 }
 pub fn read(db: &Connection, c: &Value) -> Result<Value> {
     if c["op"] == "studio.list" {
-        return storage::list(db,"SELECT id,state FROM studio_batches WHERE id>?1 AND ?2='' AND project_id=?4 ORDER BY id LIMIT ?3",c,&[s(c,"project_id")],&["batch_id","state"]);
+        let mut page = storage::list(
+            db,
+            "SELECT id,state,rowid,
+             json_extract(snapshot,'$.items[0].type'),
+             coalesce(json_extract(snapshot,'$.items[0].asset_id'), json_extract(snapshot,'$.items[0].job.asset_id')),
+             coalesce(json_extract(snapshot,'$.items[0].name'), json_extract(snapshot,'$.items[0].job.name')),
+             json_array_length(snapshot,'$.items'),instr(results,'job_id')
+             FROM studio_batches WHERE id>?1 AND ?2='' AND project_id=?4 ORDER BY id LIMIT ?3",
+            c,&[s(c,"project_id")],
+            &["batch_id","state","order","type","asset_id","name","count","tracked"]
+        )?;
+        // An ElevenLabs submission finishes before its generation job. Report
+        // the effective status on the home page as well as in studio.get.
+        for item in page["items"].as_array_mut().unwrap() {
+            let tracked = item.as_object_mut().unwrap().remove("tracked");
+            if tracked.and_then(|n| n.as_i64()).unwrap_or(0) > 0 && item["state"] == "completed" {
+                let detail = read(
+                    db,
+                    &json!({"op":"studio.get","project_id":c["project_id"],"batch_id":item["batch_id"]}),
+                )?;
+                item["state"] = detail["state"].clone();
+            }
+        }
+        return Ok(page);
     }
-    let (mut state, results, approval): (String, String, String) = db
+    let (mut state, results, approval,snapshot): (String, String, String,String) = db
         .query_row(
-            "SELECT state,results,approval FROM studio_batches WHERE project_id=?1 AND id=?2",
+            "SELECT state,results,approval,snapshot FROM studio_batches WHERE project_id=?1 AND id=?2",
             params![s(c, "project_id"), s(c, "batch_id")],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?,r.get(3)?)),
         )
         .optional()?
         .ok_or(Error("batch_not_found"))?;
     let mut results: Vec<Value> =
         serde_json::from_str(&results).map_err(|_| Error("invalid_results"))?;
-    for item in &mut results {
+    let snapshot: Value = serde_json::from_str(&snapshot).map_err(|_| Error("invalid_batch"))?;
+    let items = snapshot["items"].as_array().ok_or(Error("invalid_batch"))?;
+    for (i, item) in results.iter_mut().enumerate() {
+        let input = items.get(i).ok_or(Error("invalid_batch"))?;
+        let target = if input["type"] == "eleven" {
+            &input["job"]
+        } else {
+            input
+        };
+        item["asset_id"] = target["asset_id"].clone();
+        item["name"] = target["name"].clone();
+        item["version_id"] = target["version_id"].clone();
+        if input["type"] == "synth" {
+            item["recipe"] = input.clone();
+        }
         if let Some(id) = item["data"]["job_id"].as_str() {
             let (status, error, credits): (String, Option<String>, Option<i64>) = db.query_row(
                 "SELECT state,error,confirmed FROM generation_jobs WHERE project_id=?1 AND id=?2",
@@ -225,7 +285,9 @@ pub fn read(db: &Connection, c: &Value) -> Result<Value> {
                 state = "running".into();
             }
             if !matches!(status.as_str(), "queued" | "running" | "succeeded") {
-                state = "needs_attention".into();
+                if state != "interrupted" {
+                    state = "needs_attention".into();
+                }
                 item["ok"] = json!(false);
                 item["error"] = json!(error.unwrap_or_else(|| status.clone()));
             }
@@ -233,7 +295,21 @@ pub fn read(db: &Connection, c: &Value) -> Result<Value> {
             item["data"]["confirmed_credits"] = json!(credits);
         }
     }
-    Ok(json!({"batch_id":c["batch_id"],"state":state,"approval":approval,"results":results}))
+    // Never replay uncertain paid calls. Keep local version IDs for conflict checks.
+    let mut retry = vec![];
+    let mut uncertain = 0;
+    if state == "interrupted" {
+        for x in items.iter().skip(results.len()) {
+            if x["type"] == "synth" {
+                retry.push(x)
+            } else {
+                uncertain += 1;
+            }
+        }
+    }
+    Ok(
+        json!({"batch_id":c["batch_id"],"state":state,"approval":approval,"results":results,"retry_local":retry,"unconfirmed_paid":uncertain}),
+    )
 }
 pub fn command(store: &mut Store, c: &Value) -> Result<Value> {
     if c["op"] == "studio.submit" {
@@ -268,7 +344,7 @@ pub fn pending(store: &Store) -> usize {
 fn confirm(summary: &str) -> bool {
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
     let wide = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
-    let body=wide(&format!("아래 요청을 한 번 실행할까요?\n\n{summary}\n\n표시 비용은 예상치이며 실제 청구액은 달라질 수 있습니다.\n거절하면 유료 요청을 보내지 않습니다."));
+    let body=wide(&format!("아래 작업 묶음을 한 번 승인할까요?\n\n{summary}\n\n표시 비용은 예상치이며 실제 청구액은 달라질 수 있습니다.\n승인하면 대사 또는 평가 대상 음원과 요청문이 해당 서비스로 전송됩니다. 거절하면 이후 유료 요청을 보내지 않습니다."));
     unsafe {
         MessageBoxW(
             std::ptr::null_mut(),
@@ -342,7 +418,12 @@ fn quotation(c: &Value, start: usize) -> String {
     let mut lines = String::new();
     let mut credits = 0u64;
     let mut budget = 0u64;
+    let mut count = 0;
     for x in &c["items"].as_array().unwrap()[start..] {
+        if x["type"] == "synth" {
+            continue;
+        }
+        count += 1;
         budget += allowance(x);
         match s(x, "type") {
             "voice" => {
@@ -366,7 +447,21 @@ fn quotation(c: &Value, start: usize) -> String {
     if lines.is_empty() {
         return lines;
     }
-    format!("프로젝트 {} · 묶음 {}\n{}\nOpenAI 예상 한도 ${:.2} (대사 gpt-realtime-2.1-mini / 분석 gpt-6.3-astra)\nElevenLabs 예약 {} credits",s(c,"project_id"),s(c,"batch_id"),lines,budget as f64/1_000_000.,credits)
+    let mut quote = format!(
+        "프로젝트 {} · 묶음 {}\n유료 작업 {count}건\n{lines}",
+        s(c, "project_id"),
+        s(c, "batch_id")
+    );
+    if budget > 0 {
+        quote += &format!(
+            "\nOpenAI 예상 한도 ${:.2} (대사 gpt-realtime-2.1-mini / 분석 gpt-6.3-astra)",
+            budget as f64 / 1_000_000.
+        );
+    }
+    if credits > 0 {
+        quote += &format!("\nElevenLabs 예약 {credits} credits");
+    }
+    quote
 }
 
 pub fn tick(store: &mut Store) -> Result<bool> {
@@ -565,4 +660,60 @@ fn execute_item(store: &mut Store, c: &Value, x: &Value, row: i64, i: usize) -> 
         );
     }
     Ok(json!({"asset_id":asset,"version_id":version,"sha256":data["data"]["sha256"],"usage":usage}))
+}
+
+#[cfg(test)]
+mod studio12 {
+    use super::*;
+
+    #[test]
+    fn interrupted_batch_keeps_finished_outputs_and_only_offers_local_recovery() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE projects(id TEXT PRIMARY KEY); INSERT INTO projects VALUES('one');",
+        )
+        .unwrap();
+        init(&db).unwrap();
+        let local = json!({"type":"synth","asset_id":"hit","name":"검격","preset":"impact","duration_ms":800,"version_id":"first"});
+        let mut other = local.clone();
+        other["asset_id"] = json!("second");
+        let voice = json!({"type":"voice","asset_id":"hero","name":"hero","version_id":"first","text":"hello"});
+        let snapshot = json!({"items":[local,voice,other]});
+        let results = json!([{"ok":true,"data":{"asset_id":"hit","version_id":"first"}}]);
+        db.execute("INSERT INTO studio_batches(project_id,id,state,snapshot,results) VALUES('one','mix','running',?1,?2)",params![snapshot.to_string(),results.to_string()]).unwrap();
+        init(&db).unwrap();
+        let list = read(&db, &json!({"op":"studio.list","project_id":"one"})).unwrap();
+        assert_eq!(list["items"][0]["count"], 3);
+        assert_eq!(list["items"][0]["name"], "검격");
+        let row = read(
+            &db,
+            &json!({"op":"studio.get","project_id":"one","batch_id":"mix"}),
+        )
+        .unwrap();
+        assert_eq!(row["state"], "interrupted");
+        assert_eq!(row["results"][0]["recipe"], local);
+        assert_eq!(row["retry_local"], json!([other]));
+        assert_eq!(row["unconfirmed_paid"], 1);
+        assert!(!row.to_string().contains("hello"));
+    }
+    #[test]
+    fn new_synthesis_controls_are_bounded_and_audible_in_pcm() {
+        for (preset, key, value, bad) in [
+            ("impact", "intensity", json!(45), json!(0)),
+            ("click", "decay", json!(150), json!(301)),
+            ("wind", "texture", json!(90), json!(-1)),
+            ("wind", "seamless", json!(true), json!("yes")),
+            ("loop", "timbre", json!("bell"), json!("unknown")),
+        ] {
+            let mut x = json!({"type":"synth","asset_id":"a","version_id":"one","name":"A","preset":preset,"duration_ms":800});
+            let before = crate::synth::render(&x);
+            x[key] = value;
+            validate(&json!({"items":[x]})).unwrap();
+            let wav = crate::synth::render(&x);
+            assert_eq!(wav.len(), 44 + 800 * 48);
+            assert!(before != wav);
+            x[key] = bad;
+            assert_eq!(validate(&json!({"items":[x]})), Err("invalid_synth_recipe"));
+        }
+    }
 }

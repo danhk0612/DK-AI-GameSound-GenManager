@@ -2,14 +2,16 @@
 
 게임 효과음, 환경음, BGM, 캐릭터 대사를 만들고 프로젝트별로 비교·관리하는 Windows 프로그램입니다. GUI에서 선택한 대표 버전을 Codex나 다른 AI가 CLI·MCP로 바로 조회할 수 있습니다.
 
-**[Windows x64 포터블 ZIP 다운로드](https://github.com/danhk0612/DK-Elevenlabs-GameSound-Manager/releases/download/v0.11.0/DK-AI-GameSound-GenManager-v0.11.0-windows-x64.zip)** · [v0.11.0 릴리스와 SHA-256](https://github.com/danhk0612/DK-Elevenlabs-GameSound-Manager/releases/tag/v0.11.0)
+**[기존 공개판 v0.11.0 다운로드](https://github.com/danhk0612/DK-AI-GameSound-GenManager/releases/download/v0.11.0/DK-AI-GameSound-GenManager-v0.11.0-windows-x64.zip)** · [v0.11.0 릴리스와 SHA-256](https://github.com/danhk0612/DK-AI-GameSound-GenManager/releases/tag/v0.11.0)
 
-## API 키 없이 첫 효과음 만들기
+## v0.12.0 개발본에서 첫 효과음 만들기
 
-1. Windows 11 x64에서 ZIP 전체를 새 폴더에 풀고 **`dk-sound-gui.exe`**를 실행합니다. GUI에는 Microsoft Edge WebView2 Runtime이 필요합니다. 샘플만 들으려면 `Samples` 폴더의 WAV 파일을 엽니다.
-2. **라이브러리 → 새 프로젝트**에서 이름, 프로젝트 ID(예: `demo`), 프로그램 폴더 밖에 미리 만든 작업공간 폴더를 지정합니다.
-3. **제작 → 내장 합성**에서 자산 ID `sword-hit`, 표시 이름 ‘검격’, 소리 ‘타격’, 후보 수 3을 입력하고 **제작 요청**을 누릅니다.
-4. **라이브러리에서 비교**를 눌러 각 후보를 불러옵니다. 첫 음원을 **비교용으로 보관**한 뒤 다른 음원을 들어 보고 **대표로 지정**합니다. 나머지 후보도 그대로 남습니다.
+아래 안내는 [제작 스튜디오 개발본](docs/STUDIO_012.md)에 해당합니다. 기존 공개판에서는 해당 ZIP에 포함된 시작 안내를 참고하세요.
+
+1. Windows에서 같은 버전의 네 실행 파일을 한 폴더에 두고 **dk-sound-gui.exe**를 실행합니다. GUI에는 WebView2 Runtime이 필요합니다.
+2. **프로젝트 홈 → 새 프로젝트**에서 이름과 작업공간 폴더를 지정합니다. 프로젝트 ID는 자동으로 제안됩니다.
+3. **음원 제작 → 내장 합성**에서 음원 이름을 입력하고 타격, 길이 800ms, 후보 수 3을 지정합니다. 설명을 비우고 **제작 요청**을 누르면 외부 연결 없이 합성합니다. 설명을 적으면 Codex가 고정값을 유지하며 나머지 설정을 설계합니다.
+4. 후보를 바로 듣고 두 후보에 A와 B를 지정해 비교합니다. **대표 지정**으로 선택한 버전은 AI도 같은 ID로 조회할 수 있습니다.
 
 ## 제작 방식과 준비물
 
@@ -28,6 +30,10 @@
 **유료 작업은 묶음별로 승인합니다.** Windows 승인 창에서 작업 대상과 예상 예산을 확인하세요. GPT 비교 평가를 요청하면 선택한 후보 음원과 평가 기준이 OpenAI로 전송됩니다. 승인하지 않으면 유료 요청을 보내지 않습니다. 예상 예산과 예약 크레딧은 실제 청구액과 다를 수 있습니다. Windows 승인 창을 사용할 수 없는 Linux 환경에서는 유료 생성이 차단됩니다.
 
 ## 음원 관리
+
+- 라이브러리에서 실제 폴더와 태그를 관리합니다. 폴더 변경 후에는 이전 절대 경로 대신 자산 ID로 음원을 다시 조회하세요.
+- 기존 프로젝트는 전환 안내에서 확인한 경우에만 백업 후 새 구조로 옮깁니다. 구버전으로 돌아가려면 전환 전 백업이 필요합니다.
+- 탐색기에서 파일을 옮긴 경우 프로젝트 열기, 창 재활성화 또는 **다시 검사**로 변경을 찾습니다. 같은 프로젝트의 Sounds 아래에서 크기와 해시가 일치하는 파일만 연결할 수 있습니다.
 
 - 원본 없이 만든 자산은 첫 파일부터 동등한 후보로 비교합니다. 원본이 있는 자산에 새 후보를 추가할 때는 부모 버전을 지정합니다.
 - AI 평가 후 자동 지정된 대표 버전도 사용자가 바꿀 수 있습니다. 대표 선택과 검토 제출은 별도로 관리합니다.
@@ -63,7 +69,7 @@ codex mcp add dk-gamesound -- "C:\Tools\DKGameSound\dk-sound-mcp.exe"
 | 외부 후보 등록 | `asset.candidate` | `sound_asset_candidate` |
 | 대표 선택·조회 | `asset.selected.set`, `asset.selected.get` | `sound_asset_selected_set`, `sound_asset_selected_get` |
 
-`validate`는 오프라인으로 요청 형식을 검사하고 `request`는 요청을 실행합니다. 한 묶음에 1~10개 작업을 담을 수 있습니다. 응답이 끊기면 새 요청을 만들기 전에 같은 `batch_id`로 상태를 조회하세요. 전체 52개 도구는 ZIP의 `tools.json`에 있습니다.
+`validate`는 오프라인으로 요청 형식을 검사하고 `request`는 요청을 실행합니다. 한 묶음에 1~10개 작업을 담을 수 있습니다. 응답이 끊기면 새 요청을 만들기 전에 같은 `batch_id`로 상태를 조회하세요. 개발본의 59개 도구는 개발 ZIP의 `tools.json`에 있습니다.
 
 > AI 지시 예시 — 프로젝트 demo에서 검격 효과음 후보 3개를 내장 합성으로 만들어 줘. 작업 ID와 버전 ID를 알려주고, 내가 대표를 고르면 그 파일의 경로와 해시를 조회해 줘. 게임 파일은 그대로 둬.
 

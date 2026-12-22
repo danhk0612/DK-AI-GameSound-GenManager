@@ -1,5 +1,15 @@
 # 현재 상태
 
+## v0.12.0 Windows 개발본 · 2026-12-22
+
+기준 main `118597ccd829c73e1167c58ddda4c42e747a1ec2`. app과 Windows UI 테스트 변경을 기준 커밋 위에 반영한 임시 Git 트리 `2d0b2ed052733a43cf9ce54e5fe0a8c67f168f57`. 로컬 미커밋 상태다. [계획 및 완료 기준](docs/STUDIO_012.md)과 [사용자 일괄 확인](docs/STUDIO_CHECK.md)을 참고한다.
+
+- Windows x64 · PowerShell 7.7 · rustc 1.98.1 · Node 24.16.0 · npm 11.16.0 · Python 3.14 · Codex CLI 0.179.0. app에서 `npm.cmd run build`, `cargo fmt --check`, `cargo build --locked --release --features gui,custom-protocol --bins` 통과.
+- DK_TEST_FFMPEG와 DK_TEST_FFPROBE에 설치한 실행 파일을 지정했다. `cargo test --locked --lib -- --include-ignored` 50건 및 `cargo test --locked --features gui,custom-protocol --bin dk-sound-gui` 1건 통과. `python -m unittest discover -s automation -p 'test_sound_*.py'` 22건 통과·Linux 전용 5건 제외. `python automation/ci_transport_smoke.py --bin-dir target/release --offline` 통과.
+- 격리된 Windows 시험 폴더에서 실제 WebView2로 프로젝트 생성, 원본 재생, 800ms 후보 3개 생성, 2번째 대표 선택, A/B 조작, CLI 해시 일치, 하위 폴더·태그 변경, FFmpeg 페이드 OGG 후보 저장과 새로고침 후 초안·선택 복원을 확인했다. 실제 Codex 요청으로 400ms 고정 알림음을 생성했다.
+- 실제 v0.11.0 CLI로 만든 시험 프로젝트에서 전환 취소·승인, 백업, 새 경로, 외부 이동 후 재연결 확인, 재시작, MCP와 CLI 경로 일치, 구버전 실행 파일에서 복원된 사본 해시 일치를 확인했다. 일괄 재연결은 Rust에서 승인·거절과 중복 제외를 검사했다. 시험 엔진을 8개 합성 중 강제 종료하고 1개 보존과 나머지 7개 재개를 확인했다.
+- 유료 서비스는 모의 응답만 검사했다. 실제 결제·사용자 청감, Linux 런타임과 원격 CI는 미검증이다. 실제 키와 묶음별 승인 후 선택적으로 확인한다. 기존 사용자 프로젝트는 변경하지 않았다.
+
 ## DK AI GameSound GenManager v0.11.0
 
 Windows x64 배포용 제품명과 버전을 갱신했다. 기존 실행 파일명과 데이터·키 저장 경로를 유지한다. 공개 ZIP에는 내장 합성으로 생성한 WAV 예시 6개와 제작 설정, 52개 MCP 도구 명세를 포함한다. 아래 개발 기록은 이름 변경 전 검증 결과다.

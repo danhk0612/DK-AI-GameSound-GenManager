@@ -113,7 +113,7 @@ def main():
             source.write_bytes(b'changed synthetic source')
             failure = run_recipe(['--mcp', str(mcp)], expect=False)
             assert failure['context']['stage'] == 'source'
-            managed = root / 'dk-gamesound-client-ci' / 'originals' / 'hit' / 'original' / 'source.wav'
+            managed = root / 'dk-gamesound-client-ci' / 'Sounds' / '효과음' / 'hit' / 'original' / 'original.wav'
             assert managed.read_bytes() == original
             print('Native real engine: CLI/MCP recipe parity, reconnect, hash preservation, changed-source refusal: PASS')
         finally:
